@@ -106,10 +106,17 @@ class Recorder:
         # Fast attack, slow decay so the meter jumps to speech and eases back.
         self._level = rms if rms > self._level else self._level * 0.85 + rms * 0.15
 
-    def snapshot(self) -> np.ndarray:
-        """Copy of the audio so far, leaving the recording untouched."""
+    def read_from(self, start: int) -> np.ndarray:
+        """Copy of the audio from sample `start` on, leaving the recording untouched."""
         chunks = list(self._chunks)
-        return np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
+        end = sum(map(len, chunks))
+        tail: list[np.ndarray] = []
+        while chunks and end > start:
+            tail.append(chunks.pop())
+            end -= len(tail[-1])
+        if not tail:
+            return np.zeros(0, dtype=np.float32)
+        return np.concatenate(tail[::-1])[max(0, start - end):]
 
     def stop(self) -> np.ndarray:
         """Stop recording and return the captured audio as a 1-D float32 array."""

@@ -1,4 +1,5 @@
-"""Local model adapters. All take in-memory mono float32 audio at 16 kHz.
+"""The helper models (speech detection, language detection) and the manager that
+owns every loaded model. All take in-memory mono float32 audio at 16 kHz.
 
 Heavy imports stay inside load(), so importing this module is cheap.
 """
@@ -6,22 +7,15 @@ Heavy imports stay inside load(), so importing this module is cheap.
 from __future__ import annotations
 
 import json
+from typing import Sequence
 
 import numpy as np
 
 from . import store
+from .recognizers import Recognizer, check_audio, load_recognizer
 from .types import LanguagePrediction, Transcription
 
 SAMPLE_RATE = 16_000
-
-
-def check_audio(audio: np.ndarray) -> np.ndarray:
-    audio = np.asarray(audio)
-    if audio.ndim != 1 or audio.dtype != np.float32:
-        raise ValueError(f"need 1-D float32 audio, got {audio.dtype} {audio.shape}")
-    if not np.isfinite(audio).all():
-        raise ValueError("audio contains NaN or infinity")
-    return audio
 
 
 class SileroGate:
@@ -84,86 +78,52 @@ class EcapaDetector:
         )
 
 
-class HaasBackend:
-    """Japanese recognizer, on the CPU through ONNX Runtime."""
-
-    def __init__(self, threads: int = 4) -> None:
-        self.threads = threads
-
-    def load(self) -> None:
-        from ._vendor.haas.onnx.run import OnnxTranscriber
-
-        self._model = OnnxTranscriber(
-            store.locate("haas"), provider="cpu", threads=self.threads
-        )
-
-    def transcribe(self, audio, language="ja", mode="intended") -> Transcription:
-        text = self._model.transcribe(check_audio(audio), mode=mode)
-        return Transcription(text, "haas", mode, "ja")
-
-
-class QwenBackend:
-    """Multilingual recognizer, on the GPU through MLX. It has no
-    intended/verbatim switch: the output style is whatever the model produces."""
-
-    def load(self) -> None:
-        from mlx_audio.stt import load
-
-        self._model = load(str(store.locate("qwen")))
-
-    def transcribe(self, audio, language=None, mode="native") -> Transcription:
-        audio = check_audio(audio)
-        # Far above real speech rates; only bounds a runaway generation.
-        max_tokens = 64 + int(20 * len(audio) / SAMPLE_RATE)
-        # language=None means auto. The string "auto" would be sent as a language.
-        out = self._model.generate(audio, language=language, max_tokens=max_tokens)
-        detected = next((s.get("language") for s in out.segments or []), None)
-        return Transcription(out.text, "qwen", mode, detected)
-
-
 class ModelManager:
-    """Owns the models. Call only from one thread.
+    """Loads and runs the models an engine configuration needs. Use from one thread.
 
-    warm: both recognizers stay loaded.
+    warm: every configured recognizer stays loaded.
     lazy: only the last-used recognizer stays loaded.
     """
 
-    def __init__(self, policy: str = "warm", haas_threads: int = 4) -> None:
+    def __init__(self, recognizers: Sequence[str], *, lid: bool = False, policy: str = "warm") -> None:
         if policy not in ("warm", "lazy"):
             raise ValueError(f"unknown model policy {policy!r}")
         self.policy = policy
-        self.gate, self.lid = SileroGate(), EcapaDetector()
-        self._make = {"haas": lambda: HaasBackend(haas_threads), "qwen": QwenBackend}
-        self._asr: dict = {}
+        self._names = tuple(recognizers)
+        self.gate = SileroGate()
+        self.lid = EcapaDetector() if lid else None
+        self._loaded: dict[str, Recognizer] = {}
+
+    @classmethod
+    def for_config(cls, config, policy: str = "warm") -> "ModelManager":
+        return cls(config.recognizers, lid=bool(config.japanese_model), policy=policy)
 
     def load(self) -> None:
-        for name in store.NAMES:  # fail before loading anything if one is absent
+        for name in self._names:  # fail before loading anything if one is absent
             store.locate(name)
-        silence = np.zeros(SAMPLE_RATE, dtype=np.float32)
         self.gate.load()
-        self.gate.spans(silence)
-        self.lid.load()
-        self.lid.identify(np.zeros(3 * SAMPLE_RATE, dtype=np.float32))
+        self.gate.spans(np.zeros(SAMPLE_RATE, dtype=np.float32))
+        if self.lid:
+            self.lid.load()
+            self.lid.identify(np.zeros(3 * SAMPLE_RATE, dtype=np.float32))
         if self.policy == "warm":
-            self.backend("haas")
-            self.backend("qwen")
+            for name in self._names:
+                self.recognizer(name)
 
-    def backend(self, name: str):
-        if name not in self._asr:
+    def recognizer(self, name: str) -> Recognizer:
+        if name not in self._loaded:
             if self.policy == "lazy":
-                self.evict()
-            model = self._make[name]()
-            model.load()
-            model.transcribe(np.zeros(SAMPLE_RATE, dtype=np.float32))  # warm up
-            self._asr[name] = model
-        return self._asr[name]
+                self.close()
+            self._loaded[name] = load_recognizer(name)
+        return self._loaded[name]
 
-    def evict(self) -> None:
+    def close(self) -> None:
+        """Free the recognizers' memory."""
         import gc
 
         import mlx.core as mx
 
-        self._asr.clear()
+        self._loaded.clear()
         gc.collect()
         mx.clear_cache()
 
@@ -171,7 +131,9 @@ class ModelManager:
         return self.gate.spans(audio)
 
     def identify(self, audio) -> LanguagePrediction:
+        if self.lid is None:
+            raise RuntimeError("language detection is not loaded")
         return self.lid.identify(audio)
 
-    def transcribe(self, audio, route) -> Transcription:
-        return self.backend(route.backend).transcribe(audio, language=route.language)
+    def transcribe(self, name, audio, language=None, stop=lambda: False) -> Transcription:
+        return self.recognizer(name).transcribe(audio, language, stop)

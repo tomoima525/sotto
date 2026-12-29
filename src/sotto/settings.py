@@ -14,6 +14,8 @@ from pathlib import Path
 
 import tomli_w
 
+from . import catalog
+
 log = logging.getLogger(__name__)
 
 _SUPPORT = Path.home() / "Library" / "Application Support"
@@ -25,6 +27,10 @@ CHOICES = {
     "language": ("auto", "ja", "en"),
     "input_mode": ("hold", "toggle"),
     "model_policy": ("warm", "lazy"),
+    # "" means: no live text / no separate Japanese model
+    "final_model": tuple(catalog.recognizers()),
+    "draft_model": ("", *catalog.recognizers()),
+    "japanese_model": ("", *catalog.recognizers()),
 }
 _FROM_V1 = ("hotkey", "language", "input_mode", "input_device")
 
@@ -35,6 +41,9 @@ class Settings:
     language: str = "auto"
     input_mode: str = "hold"
     input_device: str = "default"
+    final_model: str = "qwen"
+    draft_model: str = "qwen"
+    japanese_model: str = ""
     model_policy: str = "warm"
     lid_min_speech_seconds: float = 2.0
     lid_window_seconds: float = 3.0

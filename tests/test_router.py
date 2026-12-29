@@ -1,20 +1,24 @@
 import math
+from functools import partial
 
 import pytest
 
-from sotto.router import RouterPolicy, choose_route
+from sotto import router
+from sotto.router import RouterPolicy
 from sotto.types import LanguagePrediction
+
+choose_route = partial(router.choose_route, final="qwen", japanese="haas")
 
 
 def pred(seconds=3.0, **probs):
     return LanguagePrediction(probs, seconds)
 
 
-@pytest.mark.parametrize("pref,backend,lang", [("ja", "haas", "ja"), ("en", "qwen", "en")])
-def test_manual_choice_overrides_lid(pref, backend, lang):
+@pytest.mark.parametrize("pref,model,lang", [("ja", "haas", "ja"), ("en", "qwen", "en")])
+def test_manual_choice_overrides_lid(pref, model, lang):
     contrary = pred(ja=0.0, en=1.0) if pref == "ja" else pred(ja=1.0, en=0.0)
     route = choose_route(pref, [contrary], 0.1)
-    assert (route.backend, route.language) == (backend, lang)
+    assert (route.model, route.language) == (model, lang)
 
 
 def test_unknown_preference_is_an_error():
@@ -23,7 +27,7 @@ def test_unknown_preference_is_an_error():
 
 
 @pytest.mark.parametrize(
-    "predictions,seconds,backend,reason",
+    "predictions,seconds,model,reason",
     [
         ([pred(ja=0.99, en=0.01)], 3.0, "haas", "confident_japanese"),
         ([pred(ja=0.85, en=0.10)], 2.0, "haas", "confident_japanese"),  # exact limits
@@ -41,9 +45,9 @@ def test_unknown_preference_is_an_error():
         ([], 3.0, "qwen", "no_prediction"),
     ],
 )
-def test_auto_routing(predictions, seconds, backend, reason):
+def test_auto_routing(predictions, seconds, model, reason):
     route = choose_route("auto", predictions, seconds)
-    assert (route.backend, route.reason) == (backend, reason)
+    assert (route.model, route.reason) == (model, reason)
 
 
 def test_margin_applies_independently_of_probability():
@@ -53,3 +57,9 @@ def test_margin_applies_independently_of_probability():
 
 def test_uncertain_routes_leave_language_detection_to_qwen():
     assert choose_route("auto", [pred(en=0.99)], 3.0).language is None
+
+
+@pytest.mark.parametrize("pref,lang", [("auto", None), ("ja", "ja"), ("en", "en")])
+def test_without_a_japanese_model_the_final_model_does_everything(pref, lang):
+    route = router.choose_route(pref, [pred(ja=0.99)], 3.0, final="other")
+    assert (route.model, route.language) == ("other", lang)

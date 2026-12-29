@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, Mapping
-
-BackendName = Literal["haas", "qwen"]
+from typing import Mapping
 
 
 @dataclass(frozen=True)
@@ -18,14 +16,12 @@ class LanguagePrediction:
 
 @dataclass(frozen=True)
 class RouteDecision:
-    backend: BackendName
-    language: str | None  # None lets the backend detect the language itself
+    model: str  # catalog id
+    language: str | None  # None lets the model detect the language itself
     reason: str
 
 
 @dataclass(frozen=True)
 class Transcription:
     text: str
-    backend: str
-    mode: str
     detected_language: str | None = None

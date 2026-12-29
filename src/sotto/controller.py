@@ -15,18 +15,17 @@ import queue
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Protocol, Sequence
+from typing import Callable, Protocol
 
 import numpy as np
 
-from .output import normalize_output
-from .router import RouterPolicy, choose_route
-from .types import LanguagePrediction, RouteDecision, Transcription
+from .engine import Dictation, Engine
+from .recognizers import Stopped
+from .types import RouteDecision
 
 log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16_000
-Span = tuple[int, int]  # sample offsets of detected speech
 
 
 class State(enum.Enum):
@@ -49,14 +48,7 @@ class Outcome(enum.Enum):
 class Recorder(Protocol):
     def start(self) -> None: ...
     def stop(self) -> np.ndarray: ...
-    def snapshot(self) -> np.ndarray: ...
-
-
-class Models(Protocol):
-    def load(self) -> None: ...
-    def speech_spans(self, audio: np.ndarray) -> Sequence[Span]: ...
-    def identify(self, audio: np.ndarray) -> LanguagePrediction: ...
-    def transcribe(self, audio: np.ndarray, route: RouteDecision) -> Transcription: ...
+    def read_from(self, start: int) -> np.ndarray: ...
 
 
 class Sink(Protocol):
@@ -70,9 +62,10 @@ class Session:
     id: int
     language: str
     cancelled: threading.Event = field(default_factory=threading.Event)
+    released: threading.Event = field(default_factory=threading.Event)
     released_at: float = 0.0
     target: object = None
-    early: LanguagePrediction | None = None
+    dictation: Dictation | None = None
 
 
 @dataclass(frozen=True)
@@ -88,37 +81,27 @@ class Result:
     error: str | None = None
 
 
-def select_speech(audio: np.ndarray, spans: Sequence[Span]) -> np.ndarray:
-    if not spans:
-        return audio[:0]
-    return np.concatenate([audio[a:b] for a, b in spans])
-
-
 class DictationController:
     def __init__(
         self,
         recorder: Recorder,
-        models: Models,
+        engine: Engine,
         sink: Sink,
         *,
         language: str = "auto",
-        policy: RouterPolicy = RouterPolicy(),
-        lid_window_seconds: float = 3.0,
-        min_speech_seconds: float = 0.1,
-        poll_seconds: float = 0.25,
+        poll_seconds: float = 0.05,
         on_state: Callable[[State], None] | None = None,
         on_result: Callable[[Result], None] | None = None,
+        on_draft: Callable[[str], None] | None = None,
     ) -> None:
         self.recorder = recorder
-        self.models = models
+        self.engine = engine
         self.sink = sink
         self.language = language
-        self.policy = policy
-        self._window = int(lid_window_seconds * SAMPLE_RATE)
-        self._min_speech = min_speech_seconds
         self._poll = poll_seconds
         self._on_state = on_state
         self._on_result = on_result
+        self._on_draft = on_draft
         self._lock = threading.Lock()
         self._state = State.LOADING
         self._session: Session | None = None
@@ -159,6 +142,7 @@ class DictationController:
             if self._state is not State.RECORDING or session is None:
                 return False
             session.released_at = time.perf_counter()
+            session.released.set()  # stops a running draft
             self._state = State.PROCESSING
         # Outside the lock: asking the OS for the focused app can be slow.
         try:
@@ -178,6 +162,7 @@ class DictationController:
             if session is None or session.cancelled.is_set():
                 return False
             session.cancelled.set()
+            session.released.set()
             was_recording = self._state is State.RECORDING
             if was_recording:
                 self._state = State.PROCESSING
@@ -190,26 +175,30 @@ class DictationController:
 
     def _run(self) -> None:
         try:
-            self.models.load()
+            self.engine.models.load()
         except Exception:
             log.exception("Model setup failed")
             self._set_state(State.ERROR)
             return
         self._set_state(State.IDLE)
         recording: Session | None = None
+        busy = False
         while True:
             try:
                 command, session = self._queue.get(
-                    timeout=self._poll if recording else None
+                    timeout=(0 if busy else self._poll) if recording else None
                 )
             except queue.Empty:
-                self._identify_early(recording)
+                busy = self._feed(recording)
                 continue
             if command == "quit":
                 self._stop_recorder()
+                self.engine.models.close()
                 return
             if command == "start":
                 try:
+                    session.dictation = self.engine.begin(
+                        session.language, session.released.is_set, self._on_draft)
                     self.recorder.start()
                     recording = session
                 except Exception as e:
@@ -228,56 +217,30 @@ class DictationController:
             log.exception("Could not stop recording")
             return np.zeros(0, dtype=np.float32)
 
-    def _identify_early(self, session: Session | None) -> None:
-        """Run LID while the user is still talking, so release does not wait."""
-        if session is None or session.language != "auto" or session.early:
-            return
+    def _feed(self, session: Session) -> bool:
         try:
-            audio = self.recorder.snapshot()
-            if len(audio) < self._window:
-                return
-            speech = select_speech(audio, self.models.speech_spans(audio))
-            if len(speech) >= self._window:
-                session.early = self.models.identify(speech[: self._window])
-        except Exception:
-            log.exception("Early language detection failed")
-
-    def _route(self, session: Session, speech: np.ndarray) -> RouteDecision:
-        seconds = len(speech) / SAMPLE_RATE
-        if session.language != "auto":
-            return choose_route(session.language)
-        if seconds < self.policy.min_speech_seconds:
-            return choose_route("auto", [LanguagePrediction({"unknown": 1.0}, seconds)], seconds)
-        try:
-            windows = [session.early] if session.early else []
-            windows.append(self.models.identify(speech[-self._window:]))
-        except Exception:
-            log.exception("Language detection failed; using the multilingual model")
-            windows = []
-        return choose_route("auto", windows, seconds, self.policy)
+            return session.dictation.feed(self.recorder.read_from(session.dictation.received))
+        except Exception:  # must not end the worker; release still gives the text
+            log.exception("Could not process audio while recording")
+            return False
 
     def _process(self, session: Session) -> Result:
         audio = self._stop_recorder()
         total = len(audio) / SAMPLE_RATE
         if session.cancelled.is_set():
             return Result(session.id, Outcome.CANCELLED, total)
-        spoken, route = 0.0, None
         try:
-            speech = select_speech(audio, self.models.speech_spans(audio))
-            spoken = len(speech) / SAMPLE_RATE
-            if spoken < self._min_speech:
-                return Result(session.id, Outcome.NO_SPEECH, total, spoken)
-            route = self._route(session, speech)
-            if session.cancelled.is_set():
-                return Result(session.id, Outcome.CANCELLED, total, spoken, route)
-            # The recognizer always gets the uncropped recording.
-            text = normalize_output(self.models.transcribe(audio, route).text)
+            final = session.dictation.finish(audio, session.cancelled.is_set)
             ready_ms = (time.perf_counter() - session.released_at) * 1000
-            outcome = self._deliver(session, text)
-            return Result(session.id, outcome, total, spoken, route, ready_ms)
+            if final.route is None:
+                return Result(session.id, Outcome.NO_SPEECH, total, final.speech_seconds)
+            outcome = self._deliver(session, final.text)
+            return Result(session.id, outcome, total, final.speech_seconds, final.route, ready_ms)
+        except Stopped:
+            return Result(session.id, Outcome.CANCELLED, total)
         except Exception as e:
             log.exception("Dictation failed")
-            return Result(session.id, Outcome.FAILED, total, spoken, route, error=type(e).__name__)
+            return Result(session.id, Outcome.FAILED, total, error=type(e).__name__)
 
     def _deliver(self, session: Session, text: str) -> Outcome:
         if not text:

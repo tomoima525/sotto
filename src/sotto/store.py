@@ -11,26 +11,20 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from functools import lru_cache
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
+from .catalog import manifest
 from .settings import SETTINGS_PATH
 
 log = logging.getLogger(__name__)
 
-NAMES = ("vad", "lid", "haas", "qwen")
 VERIFIED_PATH = SETTINGS_PATH.with_name("verified-models.json")
 ALWAYS_HASH_BELOW = 20_000_000  # bytes; cheap enough to check on every launch
 
 
 class ModelNotReady(RuntimeError):
     pass
-
-
-@lru_cache
-def manifest() -> dict:
-    return json.loads(Path(__file__).with_name("model_manifest.json").read_text())
 
 
 def _snapshot(name: str, offline: bool, force: bool = False) -> Path:
@@ -86,9 +80,9 @@ def locate(name: str) -> Path:
     return _check(name, root)
 
 
-def missing() -> list[str]:
+def missing(names: Iterable[str]) -> list[str]:
     out = []
-    for name in NAMES:
+    for name in names:
         try:
             locate(name)
         except ModelNotReady as e:
@@ -97,8 +91,8 @@ def missing() -> list[str]:
     return out
 
 
-def fetch(progress: Callable[[str], None] = lambda name: None) -> None:
-    for name in NAMES:
+def fetch(names: Iterable[str], progress: Callable[[str], None] = lambda name: None) -> None:
+    for name in names:
         progress(name)
         try:
             _check(name, _snapshot(name, offline=False))

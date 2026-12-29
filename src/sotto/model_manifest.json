@@ -40,6 +40,13 @@
     "revision": "c456bae7792f550169e40c6141ce311f112795c7",
     "license": "Apache-2.0",
     "subdir": "Haas-ja-v1.5-int8",
+    "recognizer": {
+      "adapter": "haas_onnx",
+      "label": "Haas v1.5 (Japanese only)",
+      "options": {
+        "threads": 4
+      }
+    },
     "files": {
       "Haas-ja-v1.5-int8/config.json": {
         "size": 829,
@@ -80,6 +87,13 @@
     "revision": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
     "license": "Apache-2.0",
     "subdir": "",
+    "recognizer": {
+      "adapter": "qwen3_mlx",
+      "label": "Qwen3-ASR 1.7B",
+      "options": {
+        "universal_hint": "en"
+      }
+    },
     "files": {
       "chat_template.json": {
         "size": 1161,

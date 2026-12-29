@@ -10,12 +10,13 @@ from collections import deque
 import rumps
 from libdispatch import dispatch_async, dispatch_get_main_queue
 
-from . import store
+from . import catalog, store
 from .backends import ModelManager
 from .controller import DictationController, Outcome, Result, State
+from .engine import Engine, EngineConfig
 from .hotkey import HotkeyListener, make_listener
+from .hud import LiveTextWindow
 from .recorder import DEFAULT_DEVICE, Recorder, default_input_device, list_input_devices
-from .router import RouterPolicy
 from .settings import Settings
 from .sink import PasteSink
 
@@ -33,6 +34,9 @@ LABELS = {
     "hotkey": {"alt_r": "Right Option (⌥)", "cmd_r": "Right Command (⌘)", "f13": "F13"},
     "language": {"auto": "Universal (detect)", "ja": "Japanese (日本語)", "en": "English"},
     "input_mode": {"hold": "Hold to talk", "toggle": "Toggle (press to start / stop)"},
+    "draft_model": {**catalog.recognizers(), "": "Off"},
+    "final_model": catalog.recognizers(),
+    "japanese_model": {"": "Same as Final Text", **catalog.recognizers()},
 }
 # Outcomes the user must hear about: nothing was pasted, though they spoke.
 NOTICES = {
@@ -57,17 +61,12 @@ def on_main(work) -> None:
 
 
 def build_controller(settings: Settings, **callbacks) -> DictationController:
+    config = EngineConfig.from_settings(settings)
     return DictationController(
         Recorder(settings.input_device),
-        ModelManager(settings.model_policy),
+        Engine(ModelManager.for_config(config, settings.model_policy), config),
         PasteSink(),
         language=settings.language,
-        policy=RouterPolicy(
-            settings.lid_min_speech_seconds,
-            settings.lid_ja_min_probability,
-            settings.lid_ja_min_margin,
-        ),
-        lid_window_seconds=settings.lid_window_seconds,
         **callbacks,
     )
 
@@ -76,11 +75,10 @@ class DictationApp(rumps.App):
     def __init__(self, settings: Settings) -> None:
         super().__init__("⏳", quit_button=None)
         self.settings = settings
-        self.controller = build_controller(
-            settings, on_state=self._state_changed, on_result=self._finished
-        )
+        self.controller = self._build_controller()
+        self.hud = LiveTextWindow()
         self.status = rumps.MenuItem("Starting…")
-        self.download = rumps.MenuItem("Download Models (3.2 GB)")
+        self.download = rumps.MenuItem("Download Models")
         self.mics = rumps.MenuItem("Microphone")
         self._fill_mics()
         self.menu = [
@@ -90,20 +88,55 @@ class DictationApp(rumps.App):
             self.mics,
             self._choices("Hotkey", "hotkey"),
             None,
+            self._choices("Live Text", "draft_model"),
+            self._choices("Final Text", "final_model"),
+            self._choices("Japanese Text", "japanese_model"),
+            None,
             rumps.MenuItem("Cancel Dictation", callback=lambda _: self.controller.cancel()),
             rumps.MenuItem("Quit", callback=self._quit),
         ]
-        self._listener = make_listener(settings.hotkey, settings.input_mode, self.controller)
-        self._escape = HotkeyListener("esc", on_press=self.controller.cancel)
+        self._make_listeners()
         self._wave: deque[str] = deque(maxlen=WAVE_WIDTH)
         self._meter = rumps.Timer(self._animate, 0.07)
-        if store.missing():
+        self._start()
+
+    # -- startup --
+
+    def _build_controller(self) -> DictationController:
+        return build_controller(
+            self.settings, on_state=self._state_changed, on_result=self._finished,
+            on_draft=lambda text: on_main(lambda: self.hud.set_text(text)),
+        )
+
+    def _make_listeners(self) -> None:
+        self._listener = make_listener(
+            self.settings.hotkey, self.settings.input_mode, self.controller
+        )
+        self._escape = HotkeyListener("esc", on_press=self.controller.cancel)
+
+    def _start(self) -> None:
+        absent = store.missing(self.controller.engine.config.assets)
+        self.download.set_callback(self._download if absent else None)
+        self.download.title = "Download Models" + (
+            f" ({catalog.size(absent) / 1e9:.1f} GB)" if absent else "")
+        if absent:
             self._show("⬇️", "Models are not downloaded yet")
-            self.download.set_callback(self._download)
         else:
             self._open()
 
-    # -- startup --
+    def _change_models(self) -> None:
+        """Use the new models, reloading only if the set of models changed."""
+        config, old = EngineConfig.from_settings(self.settings), self.controller.engine.config
+        if set(config.assets) == set(old.assets):
+            self.controller.engine.config = config
+            return
+        self._listener.stop()
+        self._escape.stop()
+        self.controller.close()
+        self.controller = self._build_controller()
+        self._make_listeners()
+        self._show(*DISPLAY[State.LOADING])
+        self._start()
 
     def _open(self) -> None:
         self.controller.open()
@@ -112,13 +145,16 @@ class DictationApp(rumps.App):
 
     def _download(self, _) -> None:
         self.download.set_callback(None)  # greyed out while running
+        controller = self.controller
 
         def work():
             try:
-                store.fetch(lambda n: on_main(lambda: self._show("⬇️", f"Downloading {n}…")))
+                store.fetch(controller.engine.config.assets, lambda n: on_main(lambda: self._show("⬇️", f"Downloading {n}…")))
             except Exception as e:
                 log.exception("Model download failed")
                 reason = type(e).__name__
+                if controller is not self.controller:
+                    return
 
                 def failed():
                     self._show("⚠️", f"Download failed ({reason}); try again")
@@ -126,7 +162,8 @@ class DictationApp(rumps.App):
 
                 on_main(failed)
             else:
-                on_main(self._open)
+                # The models may have been changed in the menu meanwhile.
+                on_main(lambda: controller is self.controller and self._start())
 
         threading.Thread(target=work, daemon=True, name="download").start()
 
@@ -139,6 +176,10 @@ class DictationApp(rumps.App):
         def update():
             state = self.controller.state  # the latest, not the one that fired
             self._show(*DISPLAY[state])
+            if state is State.RECORDING and self.controller.engine.config.draft_model:
+                self.hud.show()
+            elif state is not State.PROCESSING:
+                self.hud.hide()
             if state is State.RECORDING:
                 self._wave.extend(WAVE_BARS[0] * WAVE_WIDTH)
                 if not self._meter.is_alive():
@@ -188,6 +229,9 @@ class DictationApp(rumps.App):
     def _apply(self, field: str) -> None:
         if field == "language":
             self.controller.language = self.settings.language  # from the next dictation
+            return
+        if field.endswith("_model"):
+            self._change_models()
             return
         running = self._listener.running
         self.controller.cancel()  # its release edge would otherwise be lost

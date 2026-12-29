@@ -31,7 +31,7 @@ def models():
     patch.setattr(socket, "getaddrinfo", blocked)
     from sotto.backends import ModelManager
 
-    m = ModelManager("warm")
+    m = ModelManager(("haas", "qwen"), lid=True)
     m.load()
     yield m
     patch.undo()
@@ -62,15 +62,26 @@ def test_both_recognizers_offline_from_memory_without_writing_files(models, monk
         return real(file, mode, *a, **k)
 
     monkeypatch.setattr(builtins, "open", spy)
-    ja = models.backend("haas").transcribe(clip("ja-02")).text
-    en = models.backend("qwen").transcribe(clip("en-01"), language="en").text
+    ja = models.recognizer("haas").transcribe(clip("ja-02")).text
+    en = models.recognizer("qwen").transcribe(clip("en-01"), language="en").text
     assert "あの会社" in ja and "しないで" in ja
     assert "not merge" in en
     assert writes == []
 
 
+def test_qwen_stops_between_tokens_and_still_works_after(models):
+    """Fails if an mlx-audio upgrade breaks the hook in QwenRecognizer."""
+    from sotto.recognizers import Stopped
+
+    qwen, calls = models.recognizer("qwen"), []
+    with pytest.raises(Stopped):
+        qwen.transcribe(clip("en-01"), stop=lambda: calls.append(1) or len(calls) > 3)
+    assert len(calls) == 4
+    assert "not merge" in qwen.transcribe(clip("en-01")).text
+
+
 def test_haas_modes_differ_on_fillers(models):
-    haas = models.backend("haas")
+    haas = models.recognizer("haas")
     assert "えー" not in haas.transcribe(clip("ja-01"), mode="intended").text
     with pytest.raises(ValueError):
         haas.transcribe(clip("ja-01"), mode="polished")
@@ -100,6 +111,6 @@ def test_empty_audio_has_no_speech(models):
 def test_lazy_policy_keeps_one_recognizer():
     from sotto.backends import ModelManager
 
-    m = ModelManager("lazy")
-    m.backend("haas"), m.backend("qwen")
-    assert list(m._asr) == ["qwen"]
+    m = ModelManager(("haas", "qwen"), policy="lazy")
+    m.recognizer("haas"), m.recognizer("qwen")
+    assert list(m._loaded) == ["qwen"]

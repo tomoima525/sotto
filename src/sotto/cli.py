@@ -34,21 +34,26 @@ def _load_or_record(args, settings: Settings):
 
 
 def cmd_download(args, settings) -> None:
-    from . import store
+    from . import catalog, store
+    from .engine import EngineConfig
 
-    store.fetch(lambda name: print(f"{name}: {store.manifest()[name]['repo']}"))
-    print("All models downloaded and verified.")
+    names = catalog.manifest() if args.all else EngineConfig.from_settings(settings).assets
+    store.fetch(names, lambda name: print(f"{name}: {catalog.manifest()[name]['repo']}"))
+    print("Models downloaded and verified.")
 
 
 def cmd_status(args, settings) -> None:
-    from . import store
+    from . import catalog, store
+    from .engine import EngineConfig
     from .injector import accessibility_trusted
 
-    absent = store.missing()
-    for name, entry in store.manifest().items():
-        size = sum(f["size"] for f in entry["files"].values()) / 1e6
-        state = "MISSING" if name in absent else "ready"
-        print(f"{name:5} {state:8} {size:6.0f} MB  {entry['repo']}@{entry['revision'][:8]}  {entry['license']}")
+    config = EngineConfig.from_settings(settings)
+    print(f"Live text: {config.draft_model or 'off'}   Final text: {config.final_model}   "
+          f"Japanese text: {config.japanese_model or 'same as final'}")
+    absent = store.missing(config.assets)
+    for name, entry in catalog.manifest().items():
+        state = "MISSING" if name in absent else "ready" if name in config.assets else "not used"
+        print(f"{name:5} {state:8} {catalog.size([name]) / 1e6:6.0f} MB  {entry['repo']}@{entry['revision'][:8]}  {entry['license']}")
     print(f"Accessibility permission: {'granted' if accessibility_trusted() else 'MISSING'}")
     print(f"Settings: {SETTINGS_PATH}")
     if absent:
@@ -85,28 +90,20 @@ def cmd_lid(args, settings) -> None:
 
 
 def cmd_transcribe(args, settings) -> None:
-    """The full pipeline, printing the text instead of pasting it."""
+    """The final-text pipeline, printing the text instead of pasting it."""
     from .backends import ModelManager
-    from .controller import SAMPLE_RATE, select_speech
-    from .output import normalize_output
-    from .router import choose_route
+    from .engine import Engine, EngineConfig
 
-    models = ModelManager("lazy")
+    config = EngineConfig.from_settings(settings)
+    models = ModelManager.for_config(config)
     models.load()
     audio = _load_or_record(args, settings)
-    speech = select_speech(audio, models.speech_spans(audio))
-    if len(speech) < SAMPLE_RATE // 10:
+    t = time.perf_counter()
+    final = Engine(models, config).begin(args.language or settings.language).finish(audio)
+    if final.route is None:
         print("No speech detected.")
         return
-    language = args.language or settings.language
-    seconds = len(speech) / SAMPLE_RATE
-    window = int(settings.lid_window_seconds * SAMPLE_RATE)
-    windows = [models.identify(speech[:window]), models.identify(speech[-window:])] if language == "auto" else []
-    route = choose_route(language, windows, seconds)
-    models.backend(route.backend)  # load before timing
-    t = time.perf_counter()
-    text = normalize_output(models.transcribe(audio, route).text)
-    print(f"[{route.backend}: {route.reason}, {(time.perf_counter() - t) * 1000:.0f} ms]\n{text}")
+    print(f"[{final.route.model}: {final.route.reason}, {(time.perf_counter() - t) * 1000:.0f} ms]\n{final.text}")
 
 
 def cmd_inject(args, settings) -> None:
@@ -161,7 +158,8 @@ def main() -> None:
         return p
 
     add("run", cmd_run, "run the menu bar app (default)", language=True)
-    add("download", cmd_download, "download and verify the models (3.2 GB)")
+    p = add("download", cmd_download, "download and verify the configured models")
+    p.add_argument("--all", action="store_true", help="also models that are not in use")
     add("status", cmd_status, "show model and permission readiness")
     add("devices", cmd_devices, "list microphones")
     add("record", cmd_record, "check the microphone level", audio=True)

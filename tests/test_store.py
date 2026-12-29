@@ -22,7 +22,6 @@ def fake(tmp_path, monkeypatch):
             path.write_bytes(good)
         return path.parent
 
-    monkeypatch.setattr(store, "NAMES", ("m",))
     monkeypatch.setattr(store, "manifest", lambda: {"m": entry})
     monkeypatch.setattr(store, "_snapshot", snapshot)
     monkeypatch.setattr(store, "VERIFIED_PATH", tmp_path / "verified.json")
@@ -37,7 +36,7 @@ def test_corrupt_file_is_never_accepted_even_on_retry(fake, monkeypatch, large):
     for _ in range(2):
         with pytest.raises(store.ModelNotReady):
             store.locate("m")
-    assert store.missing() == ["m"]
+    assert store.missing(["m"]) == ["m"]
 
 
 def test_large_file_changed_after_verification_is_rehashed(fake, monkeypatch):
@@ -53,20 +52,19 @@ def test_large_file_changed_after_verification_is_rehashed(fake, monkeypatch):
 def test_truncated_or_missing_file(fake):
     path, _ = fake
     path.write_bytes(b"w")
-    assert store.missing() == ["m"]
+    assert store.missing(["m"]) == ["m"]
     path.unlink()
-    assert store.missing() == ["m"]
+    assert store.missing(["m"]) == ["m"]
 
 
 def test_fetch_replaces_a_damaged_copy_once(fake):
     path, calls = fake
     path.write_bytes(b"WEIGHTS" * 10)
-    store.fetch()
-    assert calls == [False, True] and store.missing() == []
+    store.fetch(["m"])
+    assert calls == [False, True] and store.missing(["m"]) == []
 
 
 def test_every_shipped_file_has_a_hash_and_no_code():
-    store.manifest.cache_clear()
     for entry in store.manifest().values():
         assert len(entry["revision"]) == 40
         for name, f in entry["files"].items():

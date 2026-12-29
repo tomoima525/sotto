@@ -40,10 +40,10 @@ def packages(python: Path) -> dict:
 def plan(args) -> list[tuple[str, str, list[str]]]:
     sample = ["--limit", str(args.limit)]
     rep = sample + ["--repeats", str(args.repeats)]
-    jobs = [("quality", v, []) for v in ("V1-DEFAULT", "V2-AUTO", "V2-QWEN", "V2-HAAS")]
+    jobs = [("quality", v, []) for v in ("V1-DEFAULT", "V2-AUTO", "V2-QWEN", "V2-QWEN-DETECT", "V2-HAAS")]
     jobs += [("latency", v, rep) for v in ("V1-DEFAULT", "V2-AUTO", "V1-NO-LLM", "V2-QWEN")]
     jobs += [("live", v, []) for v in ("V2-LIVE-HAAS", "V2-LIVE-AUTO", "V2-LIVE-QWEN", "V2-LIVE-QWEN-REREAD",
-                                   "V2-LIVE-QWEN-REREAD-STOP",
+                                   "V2-LIVE-ENGINE",
                                    "V2-LIVE-HAAS-STREAM")]
     jobs += [("lazy", "V2-AUTO", sample + ["--policy", "lazy"])]
     return [j for j in jobs if j[0] in args.phases and (not args.variants or j[1] in args.variants)]

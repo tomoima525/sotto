@@ -176,8 +176,8 @@ def main() -> None:
     (args.run / "summary.json").write_text(json.dumps(
         {"meta": meta, "quality": q, "latency": lat, "lazy": lazy, "live": lv, "one_pass": one}, indent=2, ensure_ascii=False))
 
-    order = [v for v in ("V1-DEFAULT", "V1-NO-LLM", "V2-AUTO", "V2-QWEN", "V2-HAAS", "V2-ORACLE", "V2-LIVE-AUTO",
-                         "V2-LIVE-QWEN", "V2-LIVE-QWEN-REREAD", "V2-LIVE-QWEN-REREAD-STOP", "V2-LIVE-HAAS", "V2-LIVE-HAAS-STREAM") if v in q]
+    order = [v for v in ("V1-DEFAULT", "V1-NO-LLM", "V2-AUTO", "V2-QWEN", "V2-QWEN-DETECT", "V2-HAAS", "V2-ORACLE", "V2-LIVE-AUTO",
+                         "V2-LIVE-QWEN", "V2-LIVE-QWEN-REREAD", "V2-LIVE-ENGINE", "V2-LIVE-HAAS", "V2-LIVE-HAAS-STREAM") if v in q]
 
     def ci(v, s):
         c = dig(q, v, s, "delta_ci_pp")

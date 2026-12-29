@@ -71,4 +71,15 @@ def test_late_audio_does_not_reach_the_next_recording(stream):
     r.stop()
     r.start()
     old.block(0.9)
-    assert 0.9 not in r.snapshot().round(1)
+    assert 0.9 not in r.read_from(0).round(1)
+
+
+def test_read_from_returns_only_newer_audio(stream):
+    stream.deliver = False
+    r = rec.Recorder()
+    r.start()
+    r._stream.block(0.2)
+    assert r.read_from(4).tolist() == pytest.approx([0.2] * 4)
+    assert r.read_from(3).tolist() == pytest.approx([0.1] + [0.2] * 4)
+    assert len(r.read_from(8)) == len(r.read_from(99)) == 0
+    assert len(r.stop()) == 8

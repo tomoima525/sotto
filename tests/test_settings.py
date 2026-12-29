@@ -29,7 +29,7 @@ def test_v2_file_wins_and_round_trips(tmp_path):
 
 @pytest.mark.parametrize(
     "bad",
-    [{"language": "fr"}, {"hotkey": 3}, {"lid_ja_min_probability": 1.5},
+    [{"language": "fr"}, {"final_model": ""}, {"draft_model": "no-such-model"}, {"hotkey": 3}, {"lid_ja_min_probability": 1.5},
      {"lid_window_seconds": 0}, {"lid_ja_min_margin": True},
      {"lid_min_speech_seconds": float("nan")}],
 )
@@ -41,3 +41,7 @@ def test_corrupt_file_falls_back(tmp_path):
     p = tmp_path / "c.toml"
     p.write_text("not = = toml")
     assert Settings.load(p, tmp_path / "none") == Settings()
+
+
+def test_live_text_can_be_turned_off():
+    assert Settings.from_dict({"draft_model": ""}).draft_model == ""

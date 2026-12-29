@@ -1,7 +1,8 @@
-"""Pure routing policy: which ASR backend transcribes an utterance.
+"""Pure routing policy: which model writes the final text.
 
-Haas only understands Japanese, so a wrong Haas route is much worse than a
-missed one. Everything short, uncertain, conflicting or malformed goes to Qwen.
+Without a Japanese model, the final model always does. With one, it takes only
+confident Japanese: such a model may understand nothing else, so a wrong route to
+it is much worse than a missed one.
 """
 
 from __future__ import annotations
@@ -36,30 +37,35 @@ def choose_route(
     predictions: Sequence[LanguagePrediction] = (),
     speech_seconds: float = 0.0,
     policy: RouterPolicy = RouterPolicy(),
+    *,
+    final: str,
+    japanese: str = "",
 ) -> RouteDecision:
     """Route one utterance.
 
     A manual `preference` ("ja"/"en") is authoritative and ignores LID.
     In "auto", every window in `predictions` must independently be confident
-    Japanese for Haas to be selected.
+    Japanese for the Japanese model to be selected.
     """
     if preference == "ja":
-        return RouteDecision("haas", "ja", "manual_japanese")
+        return RouteDecision(japanese or final, "ja", "manual_japanese")
     if preference == "en":
-        return RouteDecision("qwen", "en", "manual_english")
+        return RouteDecision(final, "en", "manual_english")
     if preference != "auto":
         raise ValueError(f"Unknown language preference {preference!r}")
+    if not japanese:
+        return RouteDecision(final, None, "single_model")
 
-    if not predictions:
-        return RouteDecision("qwen", None, "no_prediction")
-    if not all(_valid(p) for p in predictions):
-        return RouteDecision("qwen", None, "invalid_prediction")
     if not speech_seconds >= policy.min_speech_seconds:  # also catches NaN
-        return RouteDecision("qwen", None, "short_speech")
+        return RouteDecision(final, None, "short_speech")
+    if not predictions:
+        return RouteDecision(final, None, "no_prediction")
+    if not all(_valid(p) for p in predictions):
+        return RouteDecision(final, None, "invalid_prediction")
     if len({top_language(p) for p in predictions}) > 1:
-        return RouteDecision("qwen", None, "conflicting_windows")
+        return RouteDecision(final, None, "conflicting_windows")
     if top_language(predictions[0]) != "ja":
-        return RouteDecision("qwen", None, "not_japanese")
+        return RouteDecision(final, None, "not_japanese")
 
     for prediction in predictions:
         p_ja = prediction.probabilities["ja"]
@@ -68,7 +74,7 @@ def choose_route(
             default=0.0,
         )
         if p_ja < policy.ja_min_probability:
-            return RouteDecision("qwen", None, "low_confidence")
+            return RouteDecision(final, None, "low_confidence")
         if p_ja - runner_up < policy.ja_min_margin:
-            return RouteDecision("qwen", None, "low_margin")
-    return RouteDecision("haas", "ja", "confident_japanese")
+            return RouteDecision(final, None, "low_margin")
+    return RouteDecision(japanese, "ja", "confident_japanese")
