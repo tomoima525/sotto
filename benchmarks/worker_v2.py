@@ -7,7 +7,8 @@ release. In the app the first window normally runs during recording; the
 
 LIVE variants instead feed each clip at speaking speed to Haas's LiveSession on
 one thread, and time text-ready from the end of the clip. Their reads go through
-the same gate, router and recognizers as the matching offline variant.
+the same gate, router and recognizers as the matching offline variant. REREAD
+uses the session only for the live text: on release it reads the whole clip once.
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ import numpy as np
 from common import SAMPLE_RATE, Timer, Writer, load_manifest, load_wav, memory, select
 
 VARIANTS = ("V2-AUTO", "V2-HAAS", "V2-HAAS-VERBATIM", "V2-QWEN", "V2-QWEN-EN", "V2-ORACLE",
-            "V2-LIVE-HAAS", "V2-LIVE-AUTO", "V2-LIVE-QWEN", "V2-LIVE-HAAS-STREAM")
+            "V2-LIVE-HAAS", "V2-LIVE-AUTO", "V2-LIVE-QWEN", "V2-LIVE-HAAS-STREAM",
+            "V2-LIVE-QWEN-REREAD")
 BLOCK = SAMPLE_RATE // 50  # 20 ms, like a microphone callback
 
 
@@ -47,7 +49,7 @@ def main() -> None:
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
 
-    base = args.variant.replace("LIVE-", "").removesuffix("-STREAM")
+    base = args.variant.replace("LIVE-", "").removesuffix("-STREAM").removesuffix("-REREAD")
     from sotto._vendor.haas.common.live import LiveSession
     from sotto.backends import ModelManager
     from sotto.controller import select_speech
@@ -142,12 +144,16 @@ def main() -> None:
             if shown != (updates[-1]["text"] if updates else ""):
                 updates.append({"at_ms": now(), "text": shown})
         overrun = now() - end_ms  # a read still running when the user let go
-        if pushed < len(samples):
-            live.push(samples[pushed:])
-        raw = live.flush()
+        if args.variant.endswith("REREAD"):
+            final = run(clip, samples)
+            raw, text = final["raw"], final["text"]
+        else:
+            if pushed < len(samples):
+                live.push(samples[pushed:])
+            raw = live.flush()
+            text = normalize_output(join(p.text for p in live.phrases))
         ready_ms = now() - end_ms
-        return dict(raw=raw, text=normalize_output(join(p.text for p in live.phrases)),
-                    live_ready_ms=ready_ms, asr_ms=ready_ms - overrun, overrun_ms=overrun, cpu_ms=1000 * (time.process_time() - cpu),
+        return dict(raw=raw, text=text, live_ready_ms=ready_ms, asr_ms=ready_ms - overrun, overrun_ms=overrun, cpu_ms=1000 * (time.process_time() - cpu),
                     speech_start_ms=1000 * spans[0][0] / SAMPLE_RATE if spans else None,
                     phrases=len(live.phrases), updates=updates, work_ms=work, reads=reads)
 

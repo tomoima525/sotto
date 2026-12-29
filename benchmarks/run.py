@@ -42,9 +42,10 @@ def plan(args) -> list[tuple[str, str, list[str]]]:
     rep = sample + ["--repeats", str(args.repeats)]
     jobs = [("quality", v, []) for v in ("V1-DEFAULT", "V2-AUTO", "V2-QWEN", "V2-HAAS")]
     jobs += [("latency", v, rep) for v in ("V1-DEFAULT", "V2-AUTO", "V1-NO-LLM", "V2-QWEN")]
-    jobs += [("live", v, []) for v in ("V2-LIVE-HAAS", "V2-LIVE-AUTO", "V2-LIVE-QWEN", "V2-LIVE-HAAS-STREAM")]
+    jobs += [("live", v, []) for v in ("V2-LIVE-HAAS", "V2-LIVE-AUTO", "V2-LIVE-QWEN", "V2-LIVE-QWEN-REREAD",
+                                   "V2-LIVE-HAAS-STREAM")]
     jobs += [("lazy", "V2-AUTO", sample + ["--policy", "lazy"])]
-    return [j for j in jobs if j[0] in args.phases]
+    return [j for j in jobs if j[0] in args.phases and (not args.variants or j[1] in args.variants)]
 
 
 def main() -> None:
@@ -53,6 +54,7 @@ def main() -> None:
     p.add_argument("--split", default="test")
     p.add_argument("--manifest", type=Path, default=MANIFEST)
     p.add_argument("--phases", nargs="+", default=["quality", "latency", "lazy"])
+    p.add_argument("--variants", nargs="+", help="run only these variants")
     p.add_argument("--limit", type=int, default=12)
     p.add_argument("--repeats", type=int, default=3)
     args = p.parse_args()
