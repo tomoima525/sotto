@@ -1,7 +1,7 @@
 [project]
 name = "sotto"
-version = "1.1.0"
-description = "Fully-local dictation for macOS: hold a hotkey, speak, get cleaned text at your cursor"
+version = "2.0.0.dev0"
+description = "Fully-local dictation for macOS: hold a hotkey, speak, get text at your cursor"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -36,16 +36,26 @@ Repository = "https://github.com/tomoima525/sotto"
 Issues = "https://github.com/tomoima525/sotto/issues"
 
 [project.scripts]
-sotto = "sotto.cli:main"
+sotto-v2 = "sotto.cli:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["models: needs the downloaded models and Apple Silicon"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/sotto"]
+
+[tool.uv.sources]
+jacer = { git = "https://github.com/third-intelligence/jacer", rev = "b861959fe0a8f67f47c848d19c1a9cb8a32e1c2e" }
 
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+]
+eval = [
+    "jacer",
 ]

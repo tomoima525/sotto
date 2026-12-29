@@ -1,4 +1,4 @@
-"""In-memory microphone recorder. 16 kHz mono float32 — Whisper's native format.
+"""In-memory microphone recorder. 16 kHz mono float32 — the format every model expects.
 
 Audio never touches disk; the buffer is dropped after transcription.
 """
@@ -88,20 +88,6 @@ class Recorder:
         rms = float(np.sqrt(np.mean(indata[:, 0] ** 2)))
         # Fast attack, slow decay so the meter jumps to speech and eases back.
         self._level = rms if rms > self._level else self._level * 0.85 + rms * 0.15
-
-    def drain_chunks(self) -> np.ndarray | None:
-        """Return audio captured since the last drain, removing it from the
-        buffer. Used by streaming mode to consume audio mid-recording without
-        stopping the stream. Returns None when no new audio is buffered.
-
-        The swap is done under the lock (tiny critical section); the concatenate
-        runs outside it so the audio callback never blocks on a large copy.
-        """
-        with self._lock:
-            if not self._chunks:
-                return None
-            chunks, self._chunks = self._chunks, []
-        return np.concatenate(chunks)
 
     def snapshot(self) -> np.ndarray:
         """Copy of the audio so far, leaving the recording untouched."""
