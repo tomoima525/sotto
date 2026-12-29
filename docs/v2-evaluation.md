@@ -4,14 +4,67 @@ Measured 28 December 2026 on one MacBook Air (M2, 24 GB, macOS 26.7.3, AC power)
 
 ## Recommendation: iterate, and keep v1 as the default for now
 
-v2 is much faster, makes fewer Japanese errors, and does not invent text from
-noise. But it missed two targets, both on Japanese mixed with English technical
-terms, and it has not been tested on real dictation or through a real paste.
+v2 is much faster, but on real dictation it kept only 3 of 32 English technical
+terms in Japanese sentences. v1 kept 10. The cause is routing: 18 of 20 mixed
+clips went to Haas, which rarely writes English terms as English. Qwen alone kept
+17 of 32 and had the lowest error rate of the three, though that gap could be
+chance.
 
-Next: record 30 to 50 real dictations, including mixed-language ones, with
-`benchmarks/record.py`. Use them to decide how mixed speech should be routed.
+Next: find a way to send mixed speech to Qwen without sending plain Japanese
+there. Tune it on the 18 `dev` recordings, then check it on new ones. A real
+hotkey-to-paste test is also still needed.
 
-## Main comparison
+## Real dictation (run C)
+
+One speaker, 40 clips on the MacBook Air microphone: 38 scripted prompts and 2 in
+the speaker's own words. No clip was under v1's volume cutoff. 18 clips are `dev`
+and 22 are `test`. No setting was tuned on either, so the pooled numbers are
+shown too. This is a small sample, and every accuracy interval includes zero.
+
+| All 40 clips | V1-DEFAULT | V2-AUTO | V2-QWEN | V2-AUTO vs V1-DEFAULT |
+|---|---:|---:|---:|---|
+| Mixed MER (20 clips) | 27.9% | 36.3% | 24.0% | +8.4 pp (95% CI -1.1 to +19.2) |
+| Exact technical terms | 10/32 | 3/32 | 17/32 | -21.9 pp |
+| Japanese CER, strict (9) | 10.1% | 8.5% | 11.3% | -1.6 pp (95% CI -5.1 to +3.4) |
+| English WER (8) | 11.2% | 15.0% | 15.0% | +3.8 pp (95% CI -5.4 to +18.9) |
+| Text from non-speech (3) | 1 | 1 | 1 | |
+
+| `test` clips only | V1-DEFAULT | V2-AUTO | V2-QWEN |
+|---|---:|---:|---:|
+| Mixed MER (10) | 24.5% | 27.3% | 22.2% |
+| Exact technical terms | 6/16 | 1/16 | 7/16 |
+| Japanese CER, strict (5) | 14.8% | 12.0% | 15.5% |
+| English WER (5) | 8.1% | 11.3% | 11.3% |
+| Text-ready p50 | 2706 ms | 273 ms | 746 ms |
+| Text-ready p95 | 3182 ms | 956 ms | 1500 ms |
+
+V2-AUTO's p50 is 90% lower than v1's (95% CI -92 to -82) and its p95 is 70% lower
+(95% CI -78 to -47). Stopping the microphone adds about 0.1 s in v2 that these
+times leave out.
+
+What the clips show:
+
+- **The language detector cannot separate mixed from plain Japanese.** On the 18
+  mixed clips sent to Haas, its Japanese probability was 0.88 to 1.00. Plain
+  Japanese scored 0.95 to 1.00. No threshold separates them.
+- **Qwen has its own failures.** It turned このコンポーネントをリファクタして into
+  "This component. Refactor it." and Claude Code into QRコード.
+- **Neither version applied the self-corrections** (three prompts such as "50万円、
+  じゃなくて、80万円"). v1 rewrote that one as "50万円ではなく80万円".
+- **v1 removes more fillers.** v2 left "um", "uh" and "you know" in English, and
+  その and あの in Japanese. That accounts for most of v2's English errors.
+- **v1's cleanup can change meaning.** It turned "ラストで書き直したい" (Rust,
+  misheard) into "最後に書き直したい".
+- **Noise can still produce text.** On the clip with breathing, coughing or chair
+  noise, v2 wrote "嘘。" from 0.22 s of sound that passed the speech check. v1
+  wrote "zich zich".
+- **Two references are doubtful.** One Japanese reference seems to contain typing
+  mistakes, and one English clean version keeps a filler. They were scored as
+  typed. Correcting them changes the rates but not which version is ahead.
+
+Runs A and B below used public read speech and synthetic voices.
+
+## Main comparison on public and synthetic audio
 
 Level-matched audio (run B, below). "Text-ready" is the time from the end of
 speech to finished text. Pasting is not included.
@@ -65,19 +118,19 @@ microphone is unknown.
 
 ## Targets
 
-Results are from run B unless noted.
+Results are from run B unless noted. Run C is real dictation.
 
 | Area | Target | Result | Status |
 |---|---|---|---|
 | Cleanup | no LLM | not a dependency, not called | Met |
 | Offline | works with network blocked | real-model tests pass | Met for recognition; full app not tested offline |
 | Haas routing precision | at least 98% | 60/60 on clear ja/en | Met on this sample; the 95% lower bound is about 94% |
-| Japanese CER | at most 1 pp worse | 2.1 pp better | Met on read speech |
-| English WER | at most 1 pp worse | 1.3 pp better | Met on read speech |
-| Mixed MER | at most 1 pp worse | 3.9 pp worse | **Missed** (synthetic; interval includes zero) |
-| Technical terms | at most 3 pp worse | 9.3 pp worse | **Missed** (synthetic) |
-| Non-speech | no output | 0/20 | Met on synthetic noise |
-| Latency p50 and p95 | at least 20% lower | 80% and 60% lower | Met to text-ready; paste NOT RUN |
+| Japanese CER | at most 1 pp worse | 2.1 pp better; run C 1.6 pp better | Met on read speech; run C is too small to confirm |
+| English WER | at most 1 pp worse | 1.3 pp better; run C 3.8 pp worse | Met on read speech, **missed** in run C (8 clips) |
+| Mixed MER | at most 1 pp worse | 3.9 pp worse; run C 8.4 pp worse | **Missed** in both (intervals include zero) |
+| Technical terms | at most 3 pp worse | 9.3 pp worse; run C 21.9 pp worse | **Missed** in both |
+| Non-speech | no output | 0/20; run C 1/3 | **Missed** in run C |
+| Latency p50 and p95 | at least 20% lower | 80% and 60% lower; run C 90% and 70% | Met to text-ready; paste NOT RUN |
 | LID p95 | at most 50 ms | 15 ms for the final window | Met |
 | Memory | at most v1 | 32% lower after the run, 16% lower at peak | Met |
 | Reliability | no stale pastes | 50 rapid dictations pass with fake models | Partly met; real app stress NOT RUN |
@@ -107,10 +160,9 @@ became `十九人`). CER ignores case, so the scores hide the first problem.
 very quiet Japanese clip into English; at normal volume (run B) it transcribed the
 same clip in Japanese. Even at normal volume, Qwen alone scored 7.8% CER on
 Japanese against 2.7% for Haas. V2-AUTO sent these clips to Haas, but Japanese
-under 2 seconds goes to Qwen by design, and that case is untested beyond one
-synthetic "はい".
+under 2 seconds goes to Qwen by design. Run C has two such clips, and both came out right.
 
-**v1 invents text from noise.** It returned "Thank you." or "You" for 16 of 20
+**v1 invents text from synthetic noise.** It returned "Thank you." or "You" for 16 of 20
 non-speech clips. Silero rejected all 20 in v2.
 
 **v1's cleanup did not help read Japanese.** It ran on 53 of 60 clips and raised
@@ -146,10 +198,10 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 | What | Why | How to finish |
 |---|---|---|
 | Real hotkey, microphone and paste | no Accessibility permission in the test session | grant it, run `uv run sotto-v2`, dictate into TextEdit |
-| Fillers, self-corrections, semantic review | no spontaneous recordings | `benchmarks/record.py` |
-| Short phrases, accented English, 30 to 120 s dictations | not in the test set | same |
+| Blinded review of meaning errors | needs a second reader | compare outputs without version labels |
+| Other speakers, 30 to 120 s dictations, unscripted speech beyond two clips | not in the test set | `benchmarks/record.py` |
 | Cold first dictation, language-switch cost alone, idle CPU | not measured | needs separate harness runs |
-| Raw recognition against verbatim references | FLEURS has no fillers to tell modes apart | needs spontaneous recordings |
+| Raw recognition against verbatim references | FLEURS has no fillers to tell modes apart | score run C against its verbatim references |
 | Live preview | not built in v2 | see [architecture](v2-architecture.md) |
 | ReazonSpeech | on an unmerged branch, not part of v1 | add as another variant |
 
@@ -169,11 +221,11 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
   values before either held-out run.
 - Confidence intervals resample clips. They do not cover other speakers or Macs.
 - macOS reported no thermal or performance warnings before or between jobs in
-  either run. The Mac was not otherwise isolated.
+  runs A or B. The Mac was not otherwise isolated.
 
 | | v1 | v2 |
 |---|---|---|
-| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81` |
+| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79` |
 | Key packages | mlx 0.31.2, mlx-whisper 0.4.3, mlx-lm 0.31.3 | mlx 0.33.0, mlx-audio 0.6.13, onnxruntime 1.32.0 |
 | Models | whisper-large-v3-turbo, Qwen3.5-4B-4bit | pinned in `src/sotto/model_manifest.json` |
 
