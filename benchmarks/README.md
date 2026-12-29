@@ -24,8 +24,16 @@ If uv cannot resolve MLX, set `MACOSX_DEPLOYMENT_TARGET=26.0`.
 | mixed | 40 | synthetic voices |
 | none | 20 | synthetic silence, noise, hum, key clicks |
 
-Real dictation is the test that matters. Record your own with `record.py`
-(git-ignored, opt-in), then pass `--manifest benchmarks/fixtures/personal/manifest.jsonl`.
+Real dictation is the test that matters. `prompts.dictation.jsonl` has 40 prompts:
+20 mixed, 9 Japanese, 8 English and 3 without speech. 18 are for tuning (`dev`)
+and 22 are held out (`test`). Do not tune on the `test` clips.
+
+```sh
+uv run python benchmarks/record.py benchmarks/prompts.dictation.jsonl --speaker me
+uv run python benchmarks/run.py my-dictation --manifest "$PWD/benchmarks/fixtures/personal/manifest.jsonl"
+```
+
+Recordings are git-ignored and stay on this Mac.
 
 ## Method
 
