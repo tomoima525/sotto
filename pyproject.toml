@@ -43,3 +43,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/sotto"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

@@ -11,3 +11,7 @@ wheels/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Benchmark audio and raw outputs can contain speech/transcripts
+benchmarks/fixtures/
+benchmarks/results/
