@@ -103,6 +103,11 @@ class Recorder:
             chunks, self._chunks = self._chunks, []
         return np.concatenate(chunks)
 
+    def snapshot(self) -> np.ndarray:
+        """Copy of the audio so far, leaving the recording untouched."""
+        chunks = list(self._chunks)
+        return np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
+
     def stop(self) -> np.ndarray:
         """Stop recording and return the captured audio as a 1-D float32 array."""
         with self._lock:
