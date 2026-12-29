@@ -57,7 +57,7 @@ def select(clips: list[dict], split: str, limit: int | None, seed: int = 0) -> l
     """Clips of a split; `limit` keeps a fixed seeded sample per stratum."""
     strata: dict[str, list[dict]] = {}
     for c in clips:
-        if c["split"] == split:
+        if split in (c["split"], "all"):
             strata.setdefault("mixed" if c["code_switch"] else c["language"], []).append(c)
     out = []
     for name in sorted(strata):

@@ -1,6 +1,7 @@
 """Run the v1/v2 matrix, strictly one process at a time.
 
 quality  one pass over every clip of the split, per variant
+live     each clip replayed in real time through Haas's LiveSession
 latency  3 warm repeats over a fixed per-stratum sample, v1/v2 blocks alternating
 lazy     the evicting model policy, same sample, one repeat
 
@@ -41,6 +42,7 @@ def plan(args) -> list[tuple[str, str, list[str]]]:
     rep = sample + ["--repeats", str(args.repeats)]
     jobs = [("quality", v, []) for v in ("V1-DEFAULT", "V2-AUTO", "V2-QWEN", "V2-HAAS")]
     jobs += [("latency", v, rep) for v in ("V1-DEFAULT", "V2-AUTO", "V1-NO-LLM", "V2-QWEN")]
+    jobs += [("live", v, []) for v in ("V2-LIVE-HAAS", "V2-LIVE-AUTO", "V2-LIVE-QWEN", "V2-LIVE-HAAS-STREAM")]
     jobs += [("lazy", "V2-AUTO", sample + ["--policy", "lazy"])]
     return [j for j in jobs if j[0] in args.phases]
 

@@ -51,7 +51,7 @@ def rate(pairs) -> float | None:
 def quality(run: Path, clips: dict) -> dict:
     texts: dict[str, dict[str, str]] = {}
     rows_by: dict[str, list[dict]] = {}
-    for path in sorted(run.glob("quality-*.jsonl")):
+    for path in sorted([*run.glob("quality-*.jsonl"), *run.glob("live-*.jsonl")]):
         rows = [r for r in read(path) if r["kind"] == "clip"]
         if {r["id"] for r in rows} != set(clips):
             raise SystemExit(f"{path.name} does not cover every clip of the split")
@@ -126,6 +126,29 @@ def latency(run: Path, clips: dict, phase: str) -> dict:
     return out
 
 
+def live(run: Path, clips: dict) -> dict:
+    """What the user sees while speaking, from real-time replays."""
+    out = {}
+    for path in sorted(run.glob("live-*.jsonl")):
+        rows = [r for r in read(path) if r["kind"] == "clip"]
+        ok = [r for r in rows if stratum(clips[r["id"]]) != "none" and not r["error"]]
+        shown = [[x for x in r["updates"] if x["at_ms"] <= 1000 * r["duration_s"]] for r in ok]
+        gaps = [b["at_ms"] - a["at_ms"] for u in shown for a, b in zip(u, u[1:])]
+        out[rows[0]["variant"]] = {
+            "clips": len(ok), "with_preview": sum(bool(u) for u in shown),
+            "first_text": dist([u[0]["at_ms"] - r["speech_start_ms"] for r, u in zip(ok, shown) if u]),
+            "gap": dist(gaps),
+            "read": dist([ms for r in ok for ms in r["work_ms"]]),
+            "rewritten_pct": rate([(m.rewritten([x["text"] for x in r["updates"]] + [r["text"]]),
+                                    len(r["text"])) for r in ok]),
+            "overrun": dist([r["overrun_ms"] for r in ok]),
+            "phrases": sum(r["phrases"] for r in ok),
+            "split_clips": sum(r["phrases"] > 1 for r in ok),
+            "cpu_pct": 100 * sum(r["cpu_ms"] for r in rows) / sum(1000 * r["duration_s"] for r in rows),
+        }
+    return out
+
+
 def table(head: list[str], rows: list[list]) -> str:
     def cell(v):
         return NR if v is None else f"{v:.1f}" if isinstance(v, float) else str(v)
@@ -146,12 +169,15 @@ def main() -> None:
     args = p.parse_args()
     meta = json.loads((args.run / "run_metadata.json").read_text())
     manifest = Path(meta["args"]["manifest"])
-    clips = {c["id"]: c for c in load_manifest(manifest) if c["split"] == meta["args"]["split"]}
+    clips = {c["id"]: c for c in load_manifest(manifest) if meta["args"]["split"] in (c["split"], "all")}
     q, lat, lazy = quality(args.run, clips), latency(args.run, clips, "latency"), latency(args.run, clips, "lazy")
+    lv = live(args.run, clips)
+    one = {**latency(args.run, clips, "quality"), **latency(args.run, clips, "live")}
     (args.run / "summary.json").write_text(json.dumps(
-        {"meta": meta, "quality": q, "latency": lat, "lazy": lazy}, indent=2, ensure_ascii=False))
+        {"meta": meta, "quality": q, "latency": lat, "lazy": lazy, "live": lv, "one_pass": one}, indent=2, ensure_ascii=False))
 
-    order = [v for v in ("V1-DEFAULT", "V1-NO-LLM", "V2-AUTO", "V2-QWEN", "V2-HAAS", "V2-ORACLE") if v in q]
+    order = [v for v in ("V1-DEFAULT", "V1-NO-LLM", "V2-AUTO", "V2-QWEN", "V2-HAAS", "V2-ORACLE", "V2-LIVE-AUTO",
+                         "V2-LIVE-QWEN", "V2-LIVE-HAAS", "V2-LIVE-HAAS-STREAM") if v in q]
 
     def ci(v, s):
         c = dig(q, v, s, "delta_ci_pp")
@@ -179,6 +205,14 @@ def main() -> None:
                     for v, r in list(lat.items()) + [(f"{k} (lazy)", x) for k, x in lazy.items()]]), ""]
     if "V2-AUTO" in q:
         parts += ["## Routing", "", table(["Stratum", "Decisions"], [[s, "; ".join(f"{k} = {n}" for k, n in c.items())] for s, c in q["V2-AUTO"]["routing"].items()]), ""]
+    if lv:
+        parts += ["## Live preview (real-time replay)", "",
+                  table(["Variant", "clips with preview", "first text p50 ms", "p95", "between updates p50 ms", "p95", "one read p50 ms", "p95", "rewritten % of final", "clips split", "CPU % of one core"],
+                        [[v, f"{r['with_preview']}/{r['clips']}", dig(r, "first_text", "p50"), dig(r, "first_text", "p95"), dig(r, "gap", "p50"), dig(r, "gap", "p95"),
+                          dig(r, "read", "p50"), dig(r, "read", "p95"), r["rewritten_pct"], r["split_clips"], r["cpu_pct"]] for v, r in lv.items()]), "",
+                  "## Text-ready after release, one pass over every speech clip (ms)", "",
+                  table(["Variant", "n", "p50", "p95", "max", "peak MiB"],
+                        [[v, one[v]["all"]["n"], one[v]["all"]["p50"], one[v]["all"]["p95"], one[v]["all"]["max"], one[v]["memory"]["peak"]] for v in order if v in one]), ""]
     (args.run / "comparison.md").write_text("\n".join(parts))
     print("\n".join(parts))
 

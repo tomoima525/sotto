@@ -49,3 +49,8 @@ def test_bootstrap():
     assert lo == hi == pytest.approx(0.1)
     with pytest.raises(ValueError):
         m.bootstrap_delta(same, same[:1])
+
+
+def test_rewritten_counts_only_characters_taken_back():
+    assert m.rewritten(["今日", "今日は"]) == 0
+    assert m.rewritten(["今日は", "京都", ""]) == 5

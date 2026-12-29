@@ -63,6 +63,15 @@ def term_hits(terms: Sequence[str], text: str) -> int:
     return sum(unicodedata.normalize("NFKC", t) in folded for t in terms)
 
 
+def rewritten(shown: Sequence[str]) -> int:
+    """Characters shown and later deleted or changed, over successive texts."""
+    total = 0
+    for a, b in zip(shown, shown[1:]):
+        same = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+        total += len(a) - same
+    return total
+
+
 def percentile(values: Sequence[float], q: float) -> float:
     if not values:
         return math.nan
