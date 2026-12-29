@@ -140,9 +140,31 @@ exploratory.
   is 2.8 pp higher (CI +0.5 to +7.0, 9 clips). Against V1-DEFAULT, every accuracy
   interval includes zero.
 
-Next experiment: stop a running draft as soon as the key is released. If stopping
-is nearly instant, text-ready should approach the re-read time alone, about 0.74 s
-p50 and 1.5 s p95. That is an estimate and was not run.
+### Stopping the draft on release (run F)
+
+Run F repeats run E's design, but abandons a running draft between two tokens once
+the key is released (29 December 2026, commit `75d6706`, same 40 clips, also
+exploratory). Accuracy is unchanged: the final text was again identical to V2-QWEN
+on all 40 clips.
+
+| Speech clips, after release | p50 | p95 | max |
+|---|---:|---:|---:|
+| V2-QWEN, no live text (same run) | 766 ms | 1517 ms | 1597 ms |
+| Draft + re-read, draft runs to its end (run E) | 1006 ms | 2468 ms | 2895 ms |
+| **Draft + re-read, draft stopped** | **833 ms** | **1486 ms** | **1815 ms** |
+| of which waiting for the draft, run E | 353 ms | 964 ms | 1350 ms |
+| of which waiting for the draft, stopped | 21 ms | 292 ms | 313 ms |
+
+- **The long waits are gone.** Text-ready was faster on 34 of 37 clips, with a
+  median change of -253 ms (95% CI -384 to -178). The p95 is level with V2-QWEN
+  without live text.
+- The remaining wait is the first step of a read, before any token exists. It is
+  one block of GPU work and cannot be interrupted between tokens.
+- Live text was unchanged in practice: first text after 1073 ms, updates every
+  525 ms (p50).
+- E and F are separate runs of one pass each. V2-QWEN was 731 ms p50 in run E and
+  766 ms in run F, so differences of a few tens of ms are noise.
+- The stop is a hook in the benchmark worker. The app does not have it yet.
 
 Runs A and B below used public read speech and synthetic voices.
 
@@ -284,7 +306,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 | Other speakers, 30 to 120 s dictations, unscripted speech beyond two clips | not in the test set | `benchmarks/record.py` |
 | Cold first dictation, language-switch cost alone, idle CPU | not measured | needs separate harness runs |
 | Raw recognition against verbatim references | FLEURS has no fillers to tell modes apart | score run C against its verbatim references |
-| Live preview in the app: overlay, microphone, battery and heat | runs D and E replayed files through the real session, without a UI | build it, then dictate for several minutes |
+| Live preview in the app: overlay, microphone, battery and heat | runs D to F replayed files through the real session, without a UI | build it, then dictate for several minutes |
 | ReazonSpeech | on an unmerged branch, not part of v1 | add as another variant |
 
 ## Method and limits
@@ -307,7 +329,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 
 | | v1 | v2 |
 |---|---|---|
-| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79`, run D `34b0176`, run E `9363276` |
+| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79`, run D `34b0176`, run E `9363276`, run F `75d6706` |
 | Key packages | mlx 0.31.2, mlx-whisper 0.4.3, mlx-lm 0.31.3 | mlx 0.33.0, mlx-audio 0.6.13, onnxruntime 1.32.0 |
 | Models | whisper-large-v3-turbo, Qwen3.5-4B-4bit | pinned in `src/sotto/model_manifest.json` |
 
@@ -329,5 +351,7 @@ For run E:
 ```sh
 uv run python benchmarks/run.py my-run-e --split all --manifest "$PWD/benchmarks/fixtures/personal/manifest.jsonl" --phases quality live --variants V2-QWEN V2-LIVE-QWEN-REREAD
 ```
+
+For run F, use `V2-LIVE-QWEN-REREAD-STOP` in place of `V2-LIVE-QWEN-REREAD`.
 
 Raw outputs stay in the git-ignored `benchmarks/results/`.
