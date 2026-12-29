@@ -110,10 +110,39 @@ Haas `stream` +5.3 pp (+1.0 to +10.9). Only the `stream` interval excludes zero.
 - Releasing the key during a draft read means waiting for that read: up to 891 ms
   with Qwen, 304 ms with Haas.
 
-Suggested design: show Qwen drafts while speaking, then re-read the whole
-recording with Qwen on release. That keeps V2-QWEN's accuracy. Adding the measured
-wait to V2-QWEN's own time gives about 1.05 s p50 and 1.8 s p95. This combination
-is an estimate and was not run. It gives up Haas's better score on plain Japanese.
+### Qwen drafts, then a full re-read on release (run E)
+
+Run E tested this design on the same 40 clips (29 December 2026, commit
+`9363276`): Qwen drafts while speaking, then one Qwen read of the whole recording
+on release. It reran plain V2-QWEN as a check; the other rows are from run D. Also
+exploratory.
+
+| All 40 clips | Mixed MER | Exact terms | ja CER | en WER | Text-ready p50 / p95 / max |
+|---|---:|---:|---:|---:|---:|
+| V1-DEFAULT (run D) | 27.9% | 10/32 | 10.1% | 11.2% | 2645 / 3024 / 3732 ms |
+| V2-QWEN, no live text | 24.0% | 17/32 | 11.3% | 15.0% | 731 / 1450 / 1479 ms |
+| V2-QWEN, draft only (run D) | 26.5% | 14/32 | 11.3% | 13.8% | 1004 / 1796 / 2334 ms |
+| V2-QWEN, draft + re-read | 24.0% | 17/32 | 11.3% | 15.0% | 1006 / 2468 / 2895 ms |
+
+- **Final text was identical to V2-QWEN on all 40 clips.** Live text does not
+  change the result.
+- **The slow cases are slower than estimated:** p95 is 2.5 s, not 1.8 s. The
+  re-read itself takes the usual time (737 ms p50, 1478 ms p95). The rest is
+  waiting for a draft read that was still running at release: 353 ms p50, 964 ms
+  p95, 1350 ms max. That wait depends on when the key is released, so it varies
+  between runs. The slowest clips were 11 to 15 s long.
+- Live text was like run D: first text after 1053 ms, updates every 538 ms (p50).
+- The last draft already matched the final text on 28 of 37 speech clips. Where
+  they differed, the re-read was not always better: it fixed "アップルーター" to
+  "App Router", but turned "Cloud Code" into "QRコード". Against draft only, the
+  mixed MER change is -2.5 pp (95% CI -7.2 to +1.1).
+- Against V2-AUTO, mixed MER is 12.3 pp lower (CI -21.5 to -3.7), but Japanese CER
+  is 2.8 pp higher (CI +0.5 to +7.0, 9 clips). Against V1-DEFAULT, every accuracy
+  interval includes zero.
+
+Next experiment: stop a running draft as soon as the key is released. If stopping
+is nearly instant, text-ready should approach the re-read time alone, about 0.74 s
+p50 and 1.5 s p95. That is an estimate and was not run.
 
 Runs A and B below used public read speech and synthetic voices.
 
@@ -255,7 +284,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 | Other speakers, 30 to 120 s dictations, unscripted speech beyond two clips | not in the test set | `benchmarks/record.py` |
 | Cold first dictation, language-switch cost alone, idle CPU | not measured | needs separate harness runs |
 | Raw recognition against verbatim references | FLEURS has no fillers to tell modes apart | score run C against its verbatim references |
-| Live preview in the app: overlay, microphone, battery and heat | run D replayed files through the real session, without a UI | build it, then dictate for several minutes |
+| Live preview in the app: overlay, microphone, battery and heat | runs D and E replayed files through the real session, without a UI | build it, then dictate for several minutes |
 | ReazonSpeech | on an unmerged branch, not part of v1 | add as another variant |
 
 ## Method and limits
@@ -278,7 +307,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 
 | | v1 | v2 |
 |---|---|---|
-| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79`, run D `34b0176` |
+| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79`, run D `34b0176`, run E `9363276` |
 | Key packages | mlx 0.31.2, mlx-whisper 0.4.3, mlx-lm 0.31.3 | mlx 0.33.0, mlx-audio 0.6.13, onnxruntime 1.32.0 |
 | Models | whisper-large-v3-turbo, Qwen3.5-4B-4bit | pinned in `src/sotto/model_manifest.json` |
 
@@ -293,6 +322,12 @@ For run D:
 
 ```sh
 uv run python benchmarks/run.py my-run-d --split all --manifest "$PWD/benchmarks/fixtures/personal/manifest.jsonl" --phases quality live
+```
+
+For run E:
+
+```sh
+uv run python benchmarks/run.py my-run-e --split all --manifest "$PWD/benchmarks/fixtures/personal/manifest.jsonl" --phases quality live --variants V2-QWEN V2-LIVE-QWEN-REREAD
 ```
 
 Raw outputs stay in the git-ignored `benchmarks/results/`.
