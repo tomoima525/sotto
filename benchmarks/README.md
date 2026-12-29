@@ -41,6 +41,8 @@ Recordings are git-ignored and stay on this Mac.
   source is unmodified.
 - `V1-NO-LLM` accuracy uses V1-DEFAULT's text from before cleanup. `V2-ORACLE`
   combines the Haas and Qwen outputs using the true language.
+- `V2-QWEN` names English to Qwen; `V2-QWEN-DETECT` lets it detect the language.
+  `V2-LIVE-ENGINE` runs the app's own engine with its default models.
 - v2 timings include all LID work, though the app usually does part of it while
   you speak.
 - Memory is the macOS physical footprint of the process.

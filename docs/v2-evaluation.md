@@ -2,17 +2,77 @@
 
 Measured 28 December 2026 on one MacBook Air (M2, 24 GB, macOS 26.7.3, AC power).
 
-## Recommendation: iterate, and keep v1 as the default for now
+## Recommendation: try v2 with live text, and keep v1 as the default for now
 
-v2 is much faster, but on real dictation it kept only 3 of 32 English technical
-terms in Japanese sentences. v1 kept 10. The cause is routing: 18 of 20 mixed
-clips went to Haas, which rarely writes English terms as English. Qwen alone kept
-17 of 32 and had the lowest error rate of the three, though that gap could be
-chance.
+The app now drafts and finalizes with Qwen (run G). On 40 real dictations it kept
+17 of 32 English terms against v1's 10, and was ready 0.77 s after release against
+2.6 s. The accuracy differences from v1 could be chance. It has not been used for
+real dictation with a microphone yet, which is the next test.
 
-Next: find a way to send mixed speech to Qwen without sending plain Japanese
-there. Tune it on the 18 `dev` recordings, then check it on new ones. A real
-hotkey-to-paste test is also still needed.
+**Correction, 29 December 2026.** Every `V2-QWEN` and `V2-LIVE-QWEN` result in runs
+A to F told Qwen to expect English. The worker meant to let it detect the language,
+but a name check matched "QW**EN**" by mistake. The figures are correct for that
+setting, and the report did not say so. V1, V2-AUTO and V2-HAAS are not affected.
+See "Language hint".
+
+## The app's engine (run G)
+
+Run G drove the app's own engine on the 40 recordings at speaking speed (commit
+`ff68f45`). Exploratory, like runs D to F.
+
+| All 40 clips | Mixed MER | Exact terms | ja CER | en WER | Text-ready p50 / p95 / max |
+|---|---:|---:|---:|---:|---:|
+| V1-DEFAULT (run D) | 27.9% | 10/32 | 10.1% | 11.2% | 2645 / 3024 / 3732 ms |
+| **App engine** | 24.9% | 17/32 | 11.3% | 15.0% | 770 / 1450 / 1624 ms |
+| V2-QWEN, English hint, no live text | 24.0% | 17/32 | 11.3% | 15.0% | 730 / 1473 / 1655 ms |
+| V2-QWEN-DETECT, no hint, no live text | 28.6% | 14/32 | 11.3% | 15.0% | 780 / 1512 / 1581 ms |
+
+First text appeared after 1054 ms and updated every 516 ms (p50). The text matched
+V2-QWEN on 37 of 40 clips. The other three differ in one word or name each.
+
+### Language hint
+
+In Universal mode the app names English to Qwen (`universal_hint` in
+`model_manifest.json`). It still writes Japanese. The hint makes it write foreign
+words in Latin letters, which helps technical terms and hurts katakana words.
+
+| Qwen, no live text | English hint | No hint | Japanese hint |
+|---|---:|---:|---:|
+| Mixed MER, real dictation (20) | 24.0% | 28.6% | 24.7% |
+| Exact terms, real dictation | 17/32 | 14/32 | 13/32 |
+| Japanese CER, real dictation (9) | 11.3% | 11.3% | 11.3% |
+| Japanese CER, FLEURS, run B clips (60) | 7.8% | 4.3% | 4.2% |
+| Mixed MER, synthetic, run B clips (40) | 30.2% | 32.2% | 32.3% |
+
+- No hint against English hint: FLEURS Japanese -3.5 pp (95% CI -6.3 to -1.0),
+  real mixed +4.6 pp (0.0 to +11.0).
+- In the worst FLEURS clips the English hint wrote "cross-country ski" for
+  クロスカントリースキー and "Kundalini yoga" for クンダリニヨガ. No content was lost.
+- Haas scored 2.7% on the same FLEURS clips, still the best on plain Japanese.
+- Choosing Japanese or English in the menu names that language instead.
+
+### Long recordings
+
+All clips above are under 15 seconds. Seven recordings of 48 to 61 seconds were made
+by joining clips with 1.5 s pauses. MER on each:
+
+| Joined clips | Read in one go, English hint | No hint | App engine, one read per part |
+|---|---:|---:|---:|
+| Japanese, English, mixed, Japanese | **41.0%** | 2.9% | 2.3% |
+| Japanese and English alternating | **91.2%** | **91.2%** | 10.9% |
+| Japanese, then mixed | 1.7% | 1.7% | 1.7% |
+| English, then Japanese | 2.4% | 2.4% | 1.8% |
+| Japanese only | 9.1% | 9.1% | 8.6% |
+| English only | 11.7% | 11.7% | 13.3% |
+| Mixed only | 9.3% | 9.3% | 18.0% |
+
+**Reading a long recording in one go can lose whole passages when the language
+changes.** In the first row the opening 14 seconds were missing. The engine
+therefore reads each part between pauses separately. It can be a little less
+accurate when the language does not change, because each read sees less context.
+Most reads also happen during the pauses: text-ready after the first recording fell
+from 4.4 s to 1.6 s. These are spot checks, one recording each, without a natural
+flow of speech.
 
 ## Real dictation (run C)
 
@@ -164,7 +224,7 @@ on all 40 clips.
   525 ms (p50).
 - E and F are separate runs of one pass each. V2-QWEN was 731 ms p50 in run E and
   766 ms in run F, so differences of a few tens of ms are noise.
-- The stop is a hook in the benchmark worker. The app does not have it yet.
+- The stop was a hook in the benchmark worker. The app now has it (run G).
 
 Runs A and B below used public read speech and synthetic voices.
 
@@ -260,10 +320,10 @@ Sending them all to Qwen is not a clear win either:
 became `tmz`, `APIの` became `apiの`) and sometimes writes digits as kanji (`19人`
 became `十九人`). CER ignores case, so the scores hide the first problem.
 
-**Qwen can translate instead of transcribing.** In run A, forced Qwen turned one
+**Qwen can translate instead of transcribing.** In run A, Qwen with the English hint turned one
 very quiet Japanese clip into English; at normal volume (run B) it transcribed the
-same clip in Japanese. Even at normal volume, Qwen alone scored 7.8% CER on
-Japanese against 2.7% for Haas. V2-AUTO sent these clips to Haas, but Japanese
+same clip in Japanese. Even at normal volume, Qwen with the English
+hint scored 7.8% CER on Japanese against 2.7% for Haas (4.3% without the hint). V2-AUTO sent these clips to Haas, but Japanese
 under 2 seconds goes to Qwen by design. Run C has two such clips, and both came out right.
 
 **v1 invents text from synthetic noise.** It returned "Thank you." or "You" for 16 of 20
@@ -306,7 +366,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 | Other speakers, 30 to 120 s dictations, unscripted speech beyond two clips | not in the test set | `benchmarks/record.py` |
 | Cold first dictation, language-switch cost alone, idle CPU | not measured | needs separate harness runs |
 | Raw recognition against verbatim references | FLEURS has no fillers to tell modes apart | score run C against its verbatim references |
-| Live preview in the app: overlay, microphone, battery and heat | runs D to F replayed files through the real session, without a UI | build it, then dictate for several minutes |
+| Live preview in the app: overlay, microphone, battery and heat | built; runs D to G replayed files, and a scripted run checked the window, cancel and model switching | dictate for several minutes |
 | ReazonSpeech | on an unmerged branch, not part of v1 | add as another variant |
 
 ## Method and limits
@@ -329,7 +389,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 
 | | v1 | v2 |
 |---|---|---|
-| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79`, run D `34b0176`, run E `9363276`, run F `75d6706` |
+| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79`, run D `34b0176`, run E `9363276`, run F `75d6706`, run G `ff68f45` |
 | Key packages | mlx 0.31.2, mlx-whisper 0.4.3, mlx-lm 0.31.3 | mlx 0.33.0, mlx-audio 0.6.13, onnxruntime 1.32.0 |
 | Models | whisper-large-v3-turbo, Qwen3.5-4B-4bit | pinned in `src/sotto/model_manifest.json` |
 
@@ -352,6 +412,11 @@ For run E:
 uv run python benchmarks/run.py my-run-e --split all --manifest "$PWD/benchmarks/fixtures/personal/manifest.jsonl" --phases quality live --variants V2-QWEN V2-LIVE-QWEN-REREAD
 ```
 
-For run F, use `V2-LIVE-QWEN-REREAD-STOP` in place of `V2-LIVE-QWEN-REREAD`.
+For run F, check out `75d6706` and use
+`V2-LIVE-QWEN-REREAD-STOP`; run G replaced that variant with the app's engine:
+
+```sh
+uv run python benchmarks/run.py my-run-g --split all --manifest "$PWD/benchmarks/fixtures/personal/manifest.jsonl" --phases quality live --variants V2-QWEN V2-QWEN-DETECT V2-LIVE-ENGINE
+```
 
 Raw outputs stay in the git-ignored `benchmarks/results/`.

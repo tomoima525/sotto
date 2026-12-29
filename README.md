@@ -9,11 +9,12 @@ text is pasted at your cursor.
 
 ## How it works
 
-1. Silero VAD checks that you actually spoke.
-2. In Universal mode, an ECAPA language classifier listens to the speech.
-3. Confident Japanese goes to Haas-ja-v1.5, which leaves out fillers itself.
-   Everything else goes to Qwen3-ASR-1.7B.
-4. Whitespace and control characters are tidied, then the text is pasted.
+1. While you speak, a small window shows live text from Qwen3-ASR-1.7B.
+2. At each pause of a second or more, that part is read once more for the final text.
+3. When you release the key, the last part is read and the text is pasted. Live
+   drafts are never pasted.
+
+The models are replaceable: see [Models](#models).
 
 v2 has no cleanup LLM. Details are in [the architecture notes](docs/v2-architecture.md).
 
@@ -23,7 +24,7 @@ Needs Apple Silicon, Python 3.12 and [uv](https://docs.astral.sh/uv/). Tested on
 
 ```sh
 uv sync
-uv run sotto-v2 download   # 3.2 GB, once; every file is checked against a pinned SHA-256
+uv run sotto-v2 download   # 2.5 GB, once; every file is checked against a pinned SHA-256
 uv run sotto-v2 status     # models and permissions
 uv run sotto-v2            # menu bar app
 ```
@@ -41,15 +42,29 @@ Don't run v1 and v2 at the same time with the same hotkey: both would record.
 - **Esc** cancels while recording or transcribing. The app in front also receives the key.
 - If you switch apps before the text is ready, it is copied, not pasted into the wrong app.
 
-| Language | Recognizer | Use it when |
-|---|---|---|
-| Universal (default) | chosen per dictation | you switch languages |
-| Japanese | Haas | you speak only Japanese |
-| English | Qwen, told to expect English | you speak only English |
+| Language | Use it when |
+|---|---|
+| Universal (default) | you switch languages, or use English terms in Japanese |
+| Japanese | you speak Japanese; keeps fewer English terms in our small test |
+| English | you speak only English |
 
-**Known weakness:** Japanese with English technical terms usually counts as
-confident Japanese and goes to Haas, which can turn those terms into katakana or
-misspell them.
+Universal writes some katakana words in Latin letters ("cross-country ski"). The
+other settings avoid that.
+
+## Models
+
+The menu picks the model for each job. Changes apply at once; a new model may need
+a download first.
+
+| Menu | Setting | Default | Job |
+|---|---|---|---|
+| Live Text | `draft_model` | `"qwen"` | text shown while you speak; `""` turns it off |
+| Final Text | `final_model` | `"qwen"` | the text that is pasted |
+| Japanese Text | `japanese_model` | `""` | optional: writes the final text when speech is clearly Japanese |
+
+`"haas"` (Haas-ja-v1.5) is the other built-in model. It is the most accurate on plain
+Japanese and leaves out fillers, but it understands only Japanese and loses English
+terms. To add a model, see [the architecture notes](docs/v2-architecture.md#replacing-a-model).
 
 ## Settings
 
@@ -61,8 +76,9 @@ becomes Toggle.
 | Key | Default | Meaning |
 |---|---|---|
 | `model_policy` | `"warm"` | `"lazy"` keeps one recognizer loaded: less memory, slower language switches |
-| `lid_min_speech_seconds` | `2.0` | shorter speech always goes to Qwen |
-| `lid_ja_min_probability` | `0.85` | needed to choose Haas |
+| `draft_model`, `final_model`, `japanese_model` | see [Models](#models) | |
+| `lid_min_speech_seconds` | `2.0` | with a Japanese model: shorter speech goes to the final model |
+| `lid_ja_min_probability` | `0.85` | needed to choose the Japanese model |
 | `lid_ja_min_margin` | `0.20` | needed lead over the next language |
 | `lid_window_seconds` | `3.0` | audio per language check |
 
@@ -95,7 +111,8 @@ including with `--debug`. The network is used only by `download`.
 
 ## Limitations
 
-- No live preview. v1's Streaming mode has no v2 equivalent yet.
+- Live text is about half a second behind and can change until the part is final.
+- Live text is visible to anyone who can see your screen, including in screen sharing.
 - Secure input fields (passwords) don't accept pasted text; macOS blocks this.
 - After a paste, only plain text is restored to the clipboard, not images or files.
 - `fn` can't be the hotkey.
