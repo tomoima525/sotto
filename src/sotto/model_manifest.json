@@ -1,0 +1,122 @@
+{
+  "lid": {
+    "repo": "aufklarer/SpeechBrain-ECAPA-VoxLingua107-21M-MLX",
+    "revision": "2b65295d67cc71d1e7244ca85dc6ff4bddbd79cf",
+    "license": "Apache-2.0",
+    "subdir": "",
+    "files": {
+      "config.json": {
+        "size": 3289,
+        "sha256": null
+      },
+      "labels.json": {
+        "size": 10756,
+        "sha256": null
+      },
+      "model.safetensors": {
+        "size": 42599046,
+        "sha256": "10cf3351ef9526ea72392370e4b79f87cded74a8caf5c97583918d3ade2bdd03"
+      }
+    }
+  },
+  "vad": {
+    "repo": "mlx-community/silero-vad",
+    "revision": "7bc17f22d3c0451bd3a6cd71e759b009271ff49a",
+    "license": "MIT",
+    "subdir": "",
+    "files": {
+      "config.json": {
+        "size": 549,
+        "sha256": null
+      },
+      "model.safetensors": {
+        "size": 2179454,
+        "sha256": "185e0bc3ee2c48ce425a37209fe917a1aca22ab6b85799430dd1b4894087a8b8"
+      }
+    }
+  },
+  "haas": {
+    "repo": "third-intelligence/Haas-ja-v1.5-ONNX",
+    "revision": "c456bae7792f550169e40c6141ce311f112795c7",
+    "license": "Apache-2.0",
+    "subdir": "Haas-ja-v1.5-int8",
+    "files": {
+      "Haas-ja-v1.5-int8/config.json": {
+        "size": 829,
+        "sha256": null
+      },
+      "Haas-ja-v1.5-int8/decoder.bin": {
+        "size": 25019004,
+        "sha256": "204b6001f3b2e7b7bd0e1092f74b2ce65eac72ba6fb7016ea93a9c59aa74a02a"
+      },
+      "Haas-ja-v1.5-int8/encoder.onnx": {
+        "size": 1046376,
+        "sha256": "b273cdd8d185dfcac1814fde5bf7065af3f0f98fd699ddc6eb796c31fbbd80a1"
+      },
+      "Haas-ja-v1.5-int8/encoder_weights.bin": {
+        "size": 655100928,
+        "sha256": "5bdc29727071800d5164282b04024703d8bda5e4eeae5b8d5db9a57f3fc9072d"
+      },
+      "Haas-ja-v1.5-int8/mel_filterbank.f32": {
+        "size": 131584,
+        "sha256": "eb5cf9eb93b8038062ebc849b14ec85098abe1c915bc22262be8ad336bcf563a"
+      },
+      "Haas-ja-v1.5-int8/mel_window.f32": {
+        "size": 1600,
+        "sha256": null
+      },
+      "Haas-ja-v1.5-int8/tokenizer.json": {
+        "size": 405686,
+        "sha256": null
+      },
+      "Haas-ja-v1.5-int8/vocab.json": {
+        "size": 23661,
+        "sha256": null
+      }
+    }
+  },
+  "qwen": {
+    "repo": "mlx-community/Qwen3-ASR-1.7B-8bit",
+    "revision": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
+    "license": "Apache-2.0",
+    "subdir": "",
+    "files": {
+      "chat_template.json": {
+        "size": 1161,
+        "sha256": null
+      },
+      "config.json": {
+        "size": 7188,
+        "sha256": null
+      },
+      "generation_config.json": {
+        "size": 142,
+        "sha256": null
+      },
+      "merges.txt": {
+        "size": 1671853,
+        "sha256": null
+      },
+      "model.safetensors": {
+        "size": 2463307541,
+        "sha256": "bf304b009cc7eca79283056f787b44c952d24ac22cec787b39732bba3c23c13c"
+      },
+      "model.safetensors.index.json": {
+        "size": 78968,
+        "sha256": null
+      },
+      "preprocessor_config.json": {
+        "size": 330,
+        "sha256": null
+      },
+      "tokenizer_config.json": {
+        "size": 12487,
+        "sha256": null
+      },
+      "vocab.json": {
+        "size": 2776833,
+        "sha256": null
+      }
+    }
+  }
+}
