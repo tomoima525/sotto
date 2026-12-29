@@ -7,6 +7,7 @@ import ctypes
 import hashlib
 import json
 import os
+import random
 import resource
 import time
 import wave
@@ -50,6 +51,20 @@ def load_manifest(path: Path, verify: bool = True) -> list[dict]:
             if abs(actual - c["duration_s"]) > 0.02:
                 raise ValueError(f"{c['id']}: duration mismatch ({actual:.2f}s)")
     return clips
+
+
+def select(clips: list[dict], split: str, limit: int | None, seed: int = 0) -> list[dict]:
+    """Clips of a split; `limit` keeps a fixed seeded sample per stratum."""
+    strata: dict[str, list[dict]] = {}
+    for c in clips:
+        if c["split"] == split:
+            strata.setdefault("mixed" if c["code_switch"] else c["language"], []).append(c)
+    out = []
+    for name in sorted(strata):
+        rows = sorted(strata[name], key=lambda c: c["id"])
+        random.Random(f"{seed}-{name}").shuffle(rows)
+        out += rows[:limit]
+    return out
 
 
 # rusage_info_v4: a 16-byte uuid followed by 35 uint64 fields.

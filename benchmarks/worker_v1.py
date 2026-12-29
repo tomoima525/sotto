@@ -11,7 +11,7 @@ import argparse
 import random
 from pathlib import Path
 
-from common import SAMPLE_RATE, Timer, Writer, load_manifest, load_wav, memory
+from common import SAMPLE_RATE, Timer, Writer, load_manifest, load_wav, memory, select
 
 VARIANTS = {
     "V1-DEFAULT": dict(cleanup=True, gate=True),
@@ -25,6 +25,7 @@ def main() -> None:
     p.add_argument("--manifest", type=Path, required=True)
     p.add_argument("--split", default="test")
     p.add_argument("--variant", choices=VARIANTS, required=True)
+    p.add_argument("--limit", type=int, help="clips per stratum")
     p.add_argument("--repeats", type=int, default=1)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", type=Path, required=True)
@@ -36,7 +37,7 @@ def main() -> None:
 
     settings = VARIANTS[args.variant]
     config = Config()  # shipped defaults, never the user's saved settings
-    clips = [c for c in load_manifest(args.manifest) if c["split"] == args.split]
+    clips = select(load_manifest(args.manifest), args.split, args.limit)
     audio = {c["id"]: load_wav(args.manifest.parent / c["audio"]) for c in clips}
     out = Writer(args.out)
 

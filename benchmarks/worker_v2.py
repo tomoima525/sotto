@@ -12,7 +12,7 @@ import argparse
 import random
 from pathlib import Path
 
-from common import SAMPLE_RATE, Timer, Writer, load_manifest, load_wav, memory
+from common import SAMPLE_RATE, Timer, Writer, load_manifest, load_wav, memory, select
 
 VARIANTS = ("V2-AUTO", "V2-HAAS", "V2-HAAS-VERBATIM", "V2-QWEN", "V2-QWEN-EN", "V2-ORACLE")
 
@@ -24,6 +24,7 @@ def main() -> None:
     p.add_argument("--variant", choices=VARIANTS, required=True)
     p.add_argument("--policy", choices=("warm", "lazy"), default="warm")
     p.add_argument("--haas-threads", type=int, default=4)
+    p.add_argument("--limit", type=int, help="clips per stratum")
     p.add_argument("--repeats", type=int, default=1)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", type=Path, required=True)
@@ -37,7 +38,7 @@ def main() -> None:
 
     window = 3 * SAMPLE_RATE
     policy = RouterPolicy()
-    clips = [c for c in load_manifest(args.manifest) if c["split"] == args.split]
+    clips = select(load_manifest(args.manifest), args.split, args.limit)
     audio = {c["id"]: load_wav(args.manifest.parent / c["audio"]) for c in clips}
     out = Writer(args.out)
     models = ModelManager(args.policy, args.haas_threads)
