@@ -62,6 +62,59 @@ What the clips show:
   mistakes, and one English clean version keeps a filler. They were scored as
   typed. Correcting them changes the rates but not which version is ahead.
 
+## Live text while speaking (run D)
+
+Haas's `LiveSession` with `method="draft"`, tested on the same 40 clips
+(29 December 2026, commit `34b0176`). Each clip was played to the session at
+speaking speed. The upstream file is unmodified, with its default settings:
+re-read every 0.25 s, end a phrase after 1 s of silence. No vocabulary list was
+used. These clips had already been inspected, so treat the result as exploratory.
+
+**Draft provides live text but does not lower error rates.** Its final text comes
+from the same kind of offline read that v2 already does.
+
+| All 40 clips | Mixed MER | Exact terms | ja CER | en WER | Text-ready p50 / p95 |
+|---|---:|---:|---:|---:|---:|
+| V1-DEFAULT | 27.9% | 10/32 | 10.1% | 11.2% | 2645 / 3024 ms |
+| V2-AUTO, no live text | 36.3% | 3/32 | 8.5% | 15.0% | 248 / 851 ms |
+| V2-AUTO, draft | 37.0% | 3/32 | 8.5% | 13.8% | 244 / 1458 ms |
+| V2-QWEN, no live text | 24.0% | 17/32 | 11.3% | 15.0% | 729 / 1432 ms |
+| V2-QWEN, draft | 26.5% | 14/32 | 11.3% | 13.8% | 1004 / 1796 ms |
+| V2-HAAS, no live text | 35.3% | 0/32 | 8.5% | 96.2% | 182 / 344 ms |
+| V2-HAAS, draft | 37.2% | 0/32 | 8.5% | 93.8% | 157 / 310 ms |
+| V2-HAAS, `stream` | 40.7% | 0/32 | 8.5% | 97.5% | 151 / 241 ms |
+
+Change in mixed MER against the same recognizer without live text: AUTO +0.7 pp
+(95% CI -0.5 to +2.0), Qwen +2.6 pp (-1.1 to +7.2), Haas +1.9 pp (-0.2 to +4.5),
+Haas `stream` +5.3 pp (+1.0 to +10.9). Only the `stream` interval excludes zero.
+
+| While speaking | First text p50 | Between updates p50 / p95 | One read p50 | Characters rewritten, % of final text | CPU, % of one core |
+|---|---:|---:|---:|---:|---:|
+| V2-HAAS, draft | 805 ms | 308 / 620 ms | 119 ms | 413% | 108% |
+| V2-AUTO, draft | 1133 ms | 324 / 1134 ms | 205 ms | 164% | 82% |
+| V2-QWEN, draft | 1030 ms | 505 / 1194 ms | 446 ms | 110% | 40% (plus GPU) |
+| V2-HAAS, `stream` | 1200 ms | 207 / 518 ms | 77 ms | 0% | 161% |
+
+- First text is counted from the start of detected speech. All 37 speech clips
+  showed draft text before the end; `stream` showed none on one English clip.
+- "Rewritten" counts everything after the first changed character, so one early
+  change counts the whole line. Drafts often add and then remove a final 。.
+- **Automatic routing changes recognizer mid-sentence.** 27 of 40 clips used both.
+  One draft went from "PostgreSQL のインデックス。" to "ポスグレイスキューの…", and
+  that clip briefly showed Korean text.
+- **Qwen drafts can flip language too.** One alternated between
+  "このコンポーネントをリファクタして" and "This component. Refactor it."
+- **LiveSession trims silence and splits at pauses, which changes some words.**
+  Only one clip was split, so the effect of longer pauses is untested. On that clip
+  Qwen heard 昨日 as 機能.
+- Releasing the key during a draft read means waiting for that read: up to 891 ms
+  with Qwen, 304 ms with Haas.
+
+Suggested design: show Qwen drafts while speaking, then re-read the whole
+recording with Qwen on release. That keeps V2-QWEN's accuracy. Adding the measured
+wait to V2-QWEN's own time gives about 1.05 s p50 and 1.8 s p95. This combination
+is an estimate and was not run. It gives up Haas's better score on plain Japanese.
+
 Runs A and B below used public read speech and synthetic voices.
 
 ## Main comparison on public and synthetic audio
@@ -202,7 +255,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 | Other speakers, 30 to 120 s dictations, unscripted speech beyond two clips | not in the test set | `benchmarks/record.py` |
 | Cold first dictation, language-switch cost alone, idle CPU | not measured | needs separate harness runs |
 | Raw recognition against verbatim references | FLEURS has no fillers to tell modes apart | score run C against its verbatim references |
-| Live preview | not built in v2 | see [architecture](v2-architecture.md) |
+| Live preview in the app: overlay, microphone, battery and heat | run D replayed files through the real session, without a UI | build it, then dictate for several minutes |
 | ReazonSpeech | on an unmerged branch, not part of v1 | add as another variant |
 
 ## Method and limits
@@ -225,7 +278,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 
 | | v1 | v2 |
 |---|---|---|
-| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79` |
+| Commit | `b2bbde2` | run A `533afc2`, run B `f68fd81`, run C `6c1dd79`, run D `34b0176` |
 | Key packages | mlx 0.31.2, mlx-whisper 0.4.3, mlx-lm 0.31.3 | mlx 0.33.0, mlx-audio 0.6.13, onnxruntime 1.32.0 |
 | Models | whisper-large-v3-turbo, Qwen3.5-4B-4bit | pinned in `src/sotto/model_manifest.json` |
 
@@ -234,6 +287,12 @@ To reproduce, follow [benchmarks/README.md](../benchmarks/README.md). For run B:
 ```sh
 uv run python benchmarks/make_levelled.py
 uv run python benchmarks/run.py my-run-b --manifest "$PWD/benchmarks/fixtures/eval-levelled/manifest.jsonl" --phases quality latency
+```
+
+For run D:
+
+```sh
+uv run python benchmarks/run.py my-run-d --split all --manifest "$PWD/benchmarks/fixtures/personal/manifest.jsonl" --phases quality live
 ```
 
 Raw outputs stay in the git-ignored `benchmarks/results/`.
