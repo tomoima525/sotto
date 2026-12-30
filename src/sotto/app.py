@@ -10,7 +10,7 @@ from collections import deque
 import rumps
 from libdispatch import dispatch_async, dispatch_get_main_queue
 
-from . import catalog, store
+from . import __version__, catalog, store
 from .backends import ModelManager
 from .controller import DictationController, Outcome, Result, State
 from .engine import Engine, EngineConfig
@@ -93,6 +93,7 @@ class DictationApp(rumps.App):
             self._choices("Hotkey", "hotkey"),
             advanced,
             None,
+            rumps.MenuItem(f"Version {__version__}"),  # no callback: greyed out
             rumps.MenuItem("Quit", callback=self._quit),
         ]
         self._make_listeners()

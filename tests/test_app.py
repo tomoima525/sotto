@@ -1,5 +1,6 @@
 import pytest
 
+from sotto import __version__
 from sotto import app as app_module
 from sotto.settings import Settings
 
@@ -21,7 +22,8 @@ def titles(menu):
 
 
 def test_model_choices_are_only_under_advanced(app):
-    assert titles(app.menu)[2:] == ["Input Mode", "Language", "Microphone", "Hotkey", "Advanced", "Quit"]
+    assert titles(app.menu)[2:] == ["Input Mode", "Language", "Microphone", "Hotkey", "Advanced",
+                                     f"Version {__version__}", "Quit"]
     assert titles(app.menu["Advanced"]) == ["Live Text", "Final Text", "Japanese Text"]
 
 
