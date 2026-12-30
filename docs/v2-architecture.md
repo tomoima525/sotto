@@ -37,7 +37,7 @@ Each layer only knows the one below it by name:
 settings (draft_model = "qwen")  ->  engine  ->  catalog id  ->  adapter
 ```
 
-**Switch between known models:** use the menu, or edit `final_model`,
+**Switch between known models:** use the **Advanced** menu, or edit `final_model`,
 `draft_model` and `japanese_model` in the settings. The draft and final models can
 differ. Only configured models are downloaded and loaded.
 
@@ -48,7 +48,7 @@ uv run python scripts/pin_model.py mlx-community/Qwen3-ASR-0.6B-8bit \
     --id qwen-small --adapter qwen3_mlx --label "Qwen3-ASR 0.6B"
 ```
 
-Paste the output into `model_manifest.json`. The model then appears in the menu
+Paste the output into `model_manifest.json`. The model then appears under **Advanced**
 and is a valid setting. `options` in the entry are passed to the adapter.
 
 **Add a new family:** write a class with `__init__(path, **options)` and

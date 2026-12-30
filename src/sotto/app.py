@@ -81,18 +81,18 @@ class DictationApp(rumps.App):
         self.download = rumps.MenuItem("Download Models")
         self.mics = rumps.MenuItem("Microphone")
         self._fill_mics()
+        advanced = rumps.MenuItem("Advanced")
+        for title, field in (("Live Text", "draft_model"), ("Final Text", "final_model"),
+                             ("Japanese Text", "japanese_model")):
+            advanced.add(self._choices(title, field))
         self.menu = [
             self.status, self.download, None,
             self._choices("Input Mode", "input_mode"),
             self._choices("Language", "language"),
             self.mics,
             self._choices("Hotkey", "hotkey"),
+            advanced,
             None,
-            self._choices("Live Text", "draft_model"),
-            self._choices("Final Text", "final_model"),
-            self._choices("Japanese Text", "japanese_model"),
-            None,
-            rumps.MenuItem("Cancel Dictation", callback=lambda _: self.controller.cancel()),
             rumps.MenuItem("Quit", callback=self._quit),
         ]
         self._make_listeners()

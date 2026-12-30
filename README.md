@@ -53,10 +53,10 @@ other settings avoid that.
 
 ## Models
 
-The menu picks the model for each job. Changes apply at once; a new model may need
-a download first.
+The defaults suit most people. The **Advanced** menu picks the model for each job.
+Changes apply at once; a new model may need a download first.
 
-| Menu | Setting | Default | Job |
+| Advanced menu | Setting | Default | Job |
 |---|---|---|---|
 | Live Text | `draft_model` | `"qwen"` | text shown while you speak; `""` turns it off |
 | Final Text | `final_model` | `"qwen"` | the text that is pasted |
