@@ -10,7 +10,7 @@ from collections import deque
 import rumps
 from libdispatch import dispatch_async, dispatch_get_main_queue
 
-from . import catalog, store
+from . import __version__, catalog, store
 from .backends import ModelManager
 from .controller import DictationController, Outcome, Result, State
 from .engine import Engine, EngineConfig
@@ -81,18 +81,19 @@ class DictationApp(rumps.App):
         self.download = rumps.MenuItem("Download Models")
         self.mics = rumps.MenuItem("Microphone")
         self._fill_mics()
+        advanced = rumps.MenuItem("Advanced")
+        for title, field in (("Live Text", "draft_model"), ("Final Text", "final_model"),
+                             ("Japanese Text", "japanese_model")):
+            advanced.add(self._choices(title, field))
         self.menu = [
             self.status, self.download, None,
             self._choices("Input Mode", "input_mode"),
             self._choices("Language", "language"),
             self.mics,
             self._choices("Hotkey", "hotkey"),
+            advanced,
             None,
-            self._choices("Live Text", "draft_model"),
-            self._choices("Final Text", "final_model"),
-            self._choices("Japanese Text", "japanese_model"),
-            None,
-            rumps.MenuItem("Cancel Dictation", callback=lambda _: self.controller.cancel()),
+            rumps.MenuItem(f"Version {__version__}"),  # no callback: greyed out
             rumps.MenuItem("Quit", callback=self._quit),
         ]
         self._make_listeners()
