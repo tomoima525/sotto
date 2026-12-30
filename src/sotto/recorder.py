@@ -1,4 +1,4 @@
-"""In-memory microphone recorder. 16 kHz mono float32 — Whisper's native format.
+"""In-memory microphone recorder. 16 kHz mono float32 — the format every model expects.
 
 Audio never touches disk; the buffer is dropped after transcription.
 """
@@ -16,6 +16,9 @@ log = logging.getLogger(__name__)
 SAMPLE_RATE = 16_000
 
 DEFAULT_DEVICE = "default"
+
+# How long stop() waits for the audio system before returning without it.
+STOP_TIMEOUT = 2.0
 
 
 def list_input_devices() -> list[str]:
@@ -51,6 +54,8 @@ class Recorder:
         self.device_name = device_name
         self._chunks: list[np.ndarray] = []
         self._stream: sd.InputStream | None = None
+        self._stopping = threading.Event()
+        self._finished = threading.Event()
         self._lock = threading.Lock()
         # Smoothed input level (0..~1) for the menu-bar meter. Written on the
         # PortAudio callback thread, read on the main thread — a lone float, so
@@ -69,47 +74,66 @@ class Recorder:
         with self._lock:
             if self._stream is not None:
                 return
-            self._chunks = []
+            # Fresh per recording, so a stream that is slow to close can never
+            # add audio to the next one.
+            chunks: list[np.ndarray] = []
+            stopping, finished = threading.Event(), threading.Event()
+            self._chunks, self._stopping, self._finished = chunks, stopping, finished
             self._level = 0.0
-            self._stream = sd.InputStream(
+
+            def callback(indata, frames, time_info, status) -> None:
+                self._callback(chunks, indata, status)
+                if stopping.is_set():
+                    raise sd.CallbackStop
+
+            stream = sd.InputStream(
                 samplerate=SAMPLE_RATE,
                 channels=1,
                 dtype="float32",
                 device=resolve_input_device(self.device_name),
-                callback=self._callback,
+                callback=callback,
+                finished_callback=finished.set,
             )
-            self._stream.start()
+            stream.start()
+            self._stream = stream
         log.debug("Recording started")
 
-    def _callback(self, indata, frames, time_info, status) -> None:
+    def _callback(self, chunks, indata, status) -> None:
         if status:
             log.debug("Audio stream status: %s", status)
-        self._chunks.append(indata[:, 0].copy())
+        chunks.append(indata[:, 0].copy())
         rms = float(np.sqrt(np.mean(indata[:, 0] ** 2)))
         # Fast attack, slow decay so the meter jumps to speech and eases back.
         self._level = rms if rms > self._level else self._level * 0.85 + rms * 0.15
 
-    def drain_chunks(self) -> np.ndarray | None:
-        """Return audio captured since the last drain, removing it from the
-        buffer. Used by streaming mode to consume audio mid-recording without
-        stopping the stream. Returns None when no new audio is buffered.
-
-        The swap is done under the lock (tiny critical section); the concatenate
-        runs outside it so the audio callback never blocks on a large copy.
-        """
-        with self._lock:
-            if not self._chunks:
-                return None
-            chunks, self._chunks = self._chunks, []
-        return np.concatenate(chunks)
+    def read_from(self, start: int) -> np.ndarray:
+        """Copy of the audio from sample `start` on, leaving the recording untouched."""
+        chunks = list(self._chunks)
+        end = sum(map(len, chunks))
+        tail: list[np.ndarray] = []
+        while chunks and end > start:
+            tail.append(chunks.pop())
+            end -= len(tail[-1])
+        if not tail:
+            return np.zeros(0, dtype=np.float32)
+        return np.concatenate(tail[::-1])[max(0, start - end):]
 
     def stop(self) -> np.ndarray:
         """Stop recording and return the captured audio as a 1-D float32 array."""
         with self._lock:
             stream, self._stream = self._stream, None
         if stream is not None:
-            stream.stop()
-            stream.close()
+            # Calling stream.stop() from here can deadlock inside PortAudio: it
+            # and the CoreAudio thread each hold a lock the other needs. Let the
+            # callback end the stream on its own thread instead.
+            self._stopping.set()
+            if not self._finished.wait(STOP_TIMEOUT):
+                log.warning("Microphone did not stop in time")
+            closer = threading.Thread(target=self._close, args=(stream,), daemon=True)
+            closer.start()
+            closer.join(STOP_TIMEOUT)
+            if closer.is_alive():
+                log.warning("Microphone did not close in time")
         self._level = 0.0
         audio = (
             np.concatenate(self._chunks)
@@ -119,3 +143,10 @@ class Recorder:
         self._chunks = []
         log.debug("Recording stopped: %.2fs", len(audio) / SAMPLE_RATE)
         return audio
+
+    @staticmethod
+    def _close(stream: sd.InputStream) -> None:
+        try:
+            stream.close()
+        except sd.PortAudioError:
+            log.exception("Could not close the microphone")

@@ -1,0 +1,7 @@
+{"id":"ja-01","language":"ja","prompt":"えー、明日のミーティングは10時からでお願いします。","terms":["10時"]}
+{"id":"ja-02","language":"ja","prompt":"あの会社には、まだ連絡しないでください。","terms":["あの会社"]}
+{"id":"ja-03","language":"ja","prompt":"えっと、5ドル、じゃなくて50ドルです。","terms":["50ドル"]}
+{"id":"mix-01","language":"ja","code_switch":true,"prompt":"Next.jsのApp Routerで実装してください。","terms":["Next.js","App Router"]}
+{"id":"mix-04","language":"ja","code_switch":true,"prompt":"APIのtimeoutを30秒にして。After that, run the tests.","terms":["API","timeout"]}
+{"id":"en-02","language":"en","prompt":"Um, actually, move the meeting to eleven, not ten.","terms":["eleven"]}
+{"id":"silence-01","language":"none","prompt":"(say nothing; type on the keyboard)"}

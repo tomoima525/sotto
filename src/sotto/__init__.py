@@ -1,4 +1,4 @@
-"""Fully-local dictation for macOS: hold a hotkey, speak, get cleaned text at your cursor."""
+"""Fully-local dictation for macOS: hold a hotkey, speak, get text at your cursor."""
 
 from importlib.metadata import PackageNotFoundError, version
 

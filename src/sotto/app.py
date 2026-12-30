@@ -1,313 +1,273 @@
-"""Menu bar app (rumps). AppKit is main-thread-only, so all status-item
-updates coming from worker threads are dispatched onto the main queue."""
+"""Menu bar app. AppKit is main-thread-only, so every UI change coming from
+another thread is dispatched onto the main queue."""
 
 from __future__ import annotations
 
 import logging
+import threading
 from collections import deque
 
 import rumps
 from libdispatch import dispatch_async, dispatch_get_main_queue
 
-from . import models
-from .config import (
-    Config,
-    HOTKEY_CHOICES,
-    INPUT_MODE_CHOICES,
-    LANGUAGE_CHOICES,
-    STREAMING_WHISPER_MODEL_CHOICES,
-    WHISPER_MODEL_CHOICES,
-)
-from .hotkey import make_listener
-from .hud import HUDController
-from .pipeline import Pipeline, State
-from .recorder import DEFAULT_DEVICE, default_input_device, list_input_devices
+from . import catalog, store
+from .backends import ModelManager
+from .controller import DictationController, Outcome, Result, State
+from .engine import Engine, EngineConfig
+from .hotkey import HotkeyListener, make_listener
+from .hud import LiveTextWindow
+from .recorder import DEFAULT_DEVICE, Recorder, default_input_device, list_input_devices
+from .settings import Settings
+from .sink import PasteSink
 
 log = logging.getLogger(__name__)
 
-STATE_TITLES = {
-    State.LOADING: "⏳",
-    State.IDLE: "🎤",
-    State.RECORDING: "🔴",
-    State.PROCESSING: "✍️",
-    State.STREAMING: "🟢",
+# state -> (menu bar title, status line)
+DISPLAY = {
+    State.LOADING: ("⏳", "Loading models…"),
+    State.IDLE: ("🎤", "Ready"),
+    State.RECORDING: ("🔴", "Recording (Esc cancels)"),
+    State.PROCESSING: ("✍️", "Transcribing…"),
+    State.ERROR: ("⚠️", "Models failed to load; restart with --debug"),
 }
+LABELS = {
+    "hotkey": {"alt_r": "Right Option (⌥)", "cmd_r": "Right Command (⌘)", "f13": "F13"},
+    "language": {"auto": "Universal (detect)", "ja": "Japanese (日本語)", "en": "English"},
+    "input_mode": {"hold": "Hold to talk", "toggle": "Toggle (press to start / stop)"},
+    "draft_model": {**catalog.recognizers(), "": "Off"},
+    "final_model": catalog.recognizers(),
+    "japanese_model": {"": "Same as Final Text", **catalog.recognizers()},
+}
+# Outcomes the user must hear about: nothing was pasted, though they spoke.
+NOTICES = {
+    Outcome.FOCUS_CHANGED: "You switched apps, so the text was copied instead. Press ⌘V to paste it.",
+    Outcome.FAILED: "Dictation failed. Run with --debug for details.",
+}
+NO_ACCESS = "Allow Sotto under Privacy & Security > Accessibility. The text was copied; press ⌘V."
 
-# Live recording meter: a scrolling waveform driven by the mic level. Block
-# glyphs share an advance width, so the status item width stays fixed (no
-# jitter). The lowest glyph is the resting baseline — a flat line while you
-# speak means the mic isn't being picked up.
+# Scrolling input meter: a flat line while speaking means the mic is not heard.
 WAVE_BARS = "▁▂▃▄▅▆▇█"
 WAVE_WIDTH = 7
-WAVE_INTERVAL_S = 0.07  # ~14 Hz
-# RMS range mapped onto the bars. Below the floor (room tone / a mic that isn't
-# being heard) rests at ▁; normal speech lands mid-range, loud speech tops out.
-WAVE_FLOOR = 0.004
-WAVE_CEIL = 0.18
+WAVE_FLOOR, WAVE_CEIL = 0.004, 0.18
 
 
 def level_to_bar(level: float) -> str:
     span = max(0.0, level - WAVE_FLOOR) / (WAVE_CEIL - WAVE_FLOOR)
-    norm = min(1.0, span) ** 0.5  # sqrt curve so quiet speech still registers
-    return WAVE_BARS[round(norm * (len(WAVE_BARS) - 1))]
+    return WAVE_BARS[round(min(1.0, span) ** 0.5 * (len(WAVE_BARS) - 1))]
 
-HOTKEY_LABELS = {
-    "alt_r": "Right Option (⌥)",
-    "cmd_r": "Right Command (⌘)",
-    "f13": "F13",
-}
+
+def on_main(work) -> None:
+    dispatch_async(dispatch_get_main_queue(), work)
+
+
+def build_controller(settings: Settings, **callbacks) -> DictationController:
+    config = EngineConfig.from_settings(settings)
+    return DictationController(
+        Recorder(settings.input_device),
+        Engine(ModelManager.for_config(config, settings.model_policy), config),
+        PasteSink(),
+        language=settings.language,
+        **callbacks,
+    )
 
 
 class DictationApp(rumps.App):
-    def __init__(self, config: Config | None = None) -> None:
+    def __init__(self, settings: Settings) -> None:
         super().__init__("⏳", quit_button=None)
-        self.config = config if config is not None else Config.load()
-
-        self.cleanup_item = rumps.MenuItem(
-            "Cleanup with LLM", callback=self._toggle_cleanup
-        )
-        self.cleanup_item.state = self.config.cleanup_enabled
-
-        hotkey_menu = rumps.MenuItem("Hotkey")
-        for name in HOTKEY_CHOICES:
-            item = rumps.MenuItem(
-                HOTKEY_LABELS.get(name, name), callback=self._pick_hotkey
-            )
-            item._hotkey_name = name
-            item.state = name == self.config.hotkey
-            hotkey_menu.add(item)
-
-        model_menu = rumps.MenuItem("Whisper Model")
-        for repo, label in WHISPER_MODEL_CHOICES.items():
-            item = rumps.MenuItem(label, callback=self._pick_model)
-            item._model_repo = repo
-            item.state = repo == self.config.whisper_model
-            model_menu.add(item)
-
-        stream_model_menu = rumps.MenuItem("Streaming Model")
-        for repo, label in STREAMING_WHISPER_MODEL_CHOICES.items():
-            item = rumps.MenuItem(label, callback=self._pick_stream_model)
-            item._model_repo = repo
-            item.state = repo == self.config.streaming_whisper_model
-            stream_model_menu.add(item)
-
-        language_menu = rumps.MenuItem("Language")
-        for code, label in LANGUAGE_CHOICES.items():
-            item = rumps.MenuItem(label, callback=self._pick_language)
-            item._language_code = code
-            item.state = code == self.config.language
-            language_menu.add(item)
-
-        input_mode_menu = rumps.MenuItem("Input Mode")
-        for mode, label in INPUT_MODE_CHOICES.items():
-            item = rumps.MenuItem(label, callback=self._pick_input_mode)
-            item._input_mode = mode
-            item.state = mode == self.config.input_mode
-            input_mode_menu.add(item)
-
-        self.mic_menu = rumps.MenuItem("Microphone")
-        self._populate_mic_menu()
-
+        self.settings = settings
+        self.controller = self._build_controller()
+        self.hud = LiveTextWindow()
+        self.status = rumps.MenuItem("Starting…")
+        self.download = rumps.MenuItem("Download Models")
+        self.mics = rumps.MenuItem("Microphone")
+        self._fill_mics()
         self.menu = [
-            self.cleanup_item,
-            input_mode_menu,
-            language_menu,
-            self.mic_menu,
-            hotkey_menu,
-            model_menu,
-            stream_model_menu,
+            self.status, self.download, None,
+            self._choices("Input Mode", "input_mode"),
+            self._choices("Language", "language"),
+            self.mics,
+            self._choices("Hotkey", "hotkey"),
             None,
+            self._choices("Live Text", "draft_model"),
+            self._choices("Final Text", "final_model"),
+            self._choices("Japanese Text", "japanese_model"),
+            None,
+            rumps.MenuItem("Cancel Dictation", callback=lambda _: self.controller.cancel()),
             rumps.MenuItem("Quit", callback=self._quit),
         ]
-
-        self.hud = HUDController()
-        self.pipeline = Pipeline(
-            self.config,
-            on_state_change=self._state_changed,
-            on_partial=self._on_partial,
-        )
-        self.hotkey = make_listener(
-            self.config.hotkey, self.config.input_mode, self.pipeline
-        )
-
+        self._make_listeners()
         self._wave: deque[str] = deque(maxlen=WAVE_WIDTH)
-        self._meter_timer = rumps.Timer(self._animate_meter, WAVE_INTERVAL_S)
+        self._meter = rumps.Timer(self._animate, 0.07)
+        self._start()
 
-        self._ensure_models_then_start()
+    # -- startup --
 
-    def _ensure_models_then_start(self) -> None:
-        import threading
+    def _build_controller(self) -> DictationController:
+        return build_controller(
+            self.settings, on_state=self._state_changed, on_result=self._finished,
+            on_draft=lambda text: on_main(lambda: self.hud.set_text(text)),
+        )
 
-        def boot():
-            repos = [self.config.whisper_model, self.config.llm_model]
-            missing = [r for r in repos if not models.is_cached(r)]
-            if missing:
-                self._set_title("⬇️")
-                for repo in missing:
-                    log.info("Downloading %s ...", repo)
-                    models.download(repo)
-            self.pipeline.start()
-            self.hotkey.start()
+    def _make_listeners(self) -> None:
+        self._listener = make_listener(
+            self.settings.hotkey, self.settings.input_mode, self.controller
+        )
+        self._escape = HotkeyListener("esc", on_press=self.controller.cancel)
 
-        threading.Thread(target=boot, daemon=True, name="boot").start()
+    def _start(self) -> None:
+        absent = store.missing(self.controller.engine.config.assets)
+        self.download.set_callback(self._download if absent else None)
+        self.download.title = "Download Models" + (
+            f" ({catalog.size(absent) / 1e9:.1f} GB)" if absent else "")
+        if absent:
+            self._show("⬇️", "Models are not downloaded yet")
+        else:
+            self._open()
 
-    # -- state display --
+    def _change_models(self) -> None:
+        """Use the new models, reloading only if the set of models changed."""
+        config, old = EngineConfig.from_settings(self.settings), self.controller.engine.config
+        if set(config.assets) == set(old.assets):
+            self.controller.engine.config = config
+            return
+        self._listener.stop()
+        self._escape.stop()
+        self.controller.close()
+        self.controller = self._build_controller()
+        self._make_listeners()
+        self._show(*DISPLAY[State.LOADING])
+        self._start()
 
-    def _set_title(self, title: str) -> None:
-        def update():
-            self.title = title
+    def _open(self) -> None:
+        self.controller.open()
+        self._listener.start()
+        self._escape.start()
 
-        dispatch_async(dispatch_get_main_queue(), update)
+    def _download(self, _) -> None:
+        self.download.set_callback(None)  # greyed out while running
+        controller = self.controller
 
-    def _state_changed(self, state: State) -> None:
-        # Timer start/stop and title writes must happen on the main thread.
-        def update():
-            if state in (State.RECORDING, State.STREAMING):
-                self._start_meter()
+        def work():
+            try:
+                store.fetch(controller.engine.config.assets, lambda n: on_main(lambda: self._show("⬇️", f"Downloading {n}…")))
+            except Exception as e:
+                log.exception("Model download failed")
+                reason = type(e).__name__
+                if controller is not self.controller:
+                    return
+
+                def failed():
+                    self._show("⚠️", f"Download failed ({reason}); try again")
+                    self.download.set_callback(self._download)
+
+                on_main(failed)
             else:
-                self._stop_meter()
-                self.title = STATE_TITLES.get(state, "🎤")
+                # The models may have been changed in the menu meanwhile.
+                on_main(lambda: controller is self.controller and self._start())
 
-        dispatch_async(dispatch_get_main_queue(), update)
+        threading.Thread(target=work, daemon=True, name="download").start()
 
-    def _on_partial(self, kind: str, text: str) -> None:
-        # Streaming preview events from the pipeline. HUDController hops to the
-        # main thread itself, so we can call it directly.
-        if kind == "start":
-            self.hud.show()
-        elif kind in ("draft", "append", "commit"):
-            self.hud.set_text(text)
-        elif kind == "end":
-            self.hud.hide()
+    # -- display --
 
-    def _start_meter(self) -> None:
-        self._wave.clear()
-        self._wave.extend(WAVE_BARS[0] * WAVE_WIDTH)  # flat resting baseline
+    def _show(self, title: str, status: str) -> None:
+        self.title, self.status.title = title, status
+
+    def _state_changed(self, _state: State) -> None:
+        def update():
+            state = self.controller.state  # the latest, not the one that fired
+            self._show(*DISPLAY[state])
+            if state is State.RECORDING and self.controller.engine.config.draft_model:
+                self.hud.show()
+            elif state is not State.PROCESSING:
+                self.hud.hide()
+            if state is State.RECORDING:
+                self._wave.extend(WAVE_BARS[0] * WAVE_WIDTH)
+                if not self._meter.is_alive():
+                    self._meter.start()
+            elif self._meter.is_alive():
+                self._meter.stop()
+
+        on_main(update)
+
+    def _animate(self, _) -> None:
+        self._wave.append(level_to_bar(self.controller.recorder.current_level()))
         self.title = "".join(self._wave)
-        if not self._meter_timer.is_alive():
-            self._meter_timer.start()
 
-    def _stop_meter(self) -> None:
-        if self._meter_timer.is_alive():
-            self._meter_timer.stop()
+    def _finished(self, result: Result) -> None:
+        text = NOTICES.get(result.outcome)
+        if result.error == "PastePermissionError":
+            text = NO_ACCESS
+        if text:
+            on_main(lambda: self._notify(text))
 
-    def _animate_meter(self, _timer) -> None:
-        self._wave.append(level_to_bar(self.pipeline.recorder.current_level()))
-        self.title = "".join(self._wave)
+    @staticmethod
+    def _notify(text: str) -> None:
+        try:
+            rumps.notification("Sotto v2", "", text)
+        except RuntimeError:  # no bundle identifier when run from a terminal
+            log.warning(text)
 
-    def _pick_language(self, sender) -> None:
-        code = sender._language_code
-        for item in self.menu["Language"].values():
-            item.state = item._language_code == code
-        self.config.language = code
-        self.config.save()
-        self.pipeline.transcriber.language = code
-        log.info("Language set to %r", code)
+    # -- settings --
 
-    # -- microphone menu --
+    def _choices(self, title: str, field: str) -> rumps.MenuItem:
+        menu = rumps.MenuItem(title)
 
-    def _populate_mic_menu(self) -> None:
-        menu = self.mic_menu
-        for key in list(menu.keys()):
-            del menu[key]
+        def pick(sender):
+            for item in menu.values():
+                item.state = item is sender
+            setattr(self.settings, field, sender.value)
+            self.settings.save()
+            self._apply(field)
 
-        system_default = default_input_device()
-        label = "System Default"
-        if system_default:
-            label = f"System Default ({system_default})"
-        item = rumps.MenuItem(label, callback=self._pick_mic)
-        item._device_name = DEFAULT_DEVICE
-        item.state = self.config.input_device == DEFAULT_DEVICE
-        menu.add(item)
-
-        for name in list_input_devices():
-            item = rumps.MenuItem(name, callback=self._pick_mic)
-            item._device_name = name
-            item.state = name == self.config.input_device
+        for value, label in LABELS[field].items():
+            item = rumps.MenuItem(label, callback=pick)
+            item.value = value
+            item.state = value == getattr(self.settings, field)
             menu.add(item)
+        return menu
 
-        menu.add(None)
-        menu.add(rumps.MenuItem("Refresh Devices", callback=self._refresh_mics))
+    def _apply(self, field: str) -> None:
+        if field == "language":
+            self.controller.language = self.settings.language  # from the next dictation
+            return
+        if field.endswith("_model"):
+            self._change_models()
+            return
+        running = self._listener.running
+        self.controller.cancel()  # its release edge would otherwise be lost
+        self._listener.stop()
+        self._listener = make_listener(
+            self.settings.hotkey, self.settings.input_mode, self.controller
+        )
+        if running:
+            self._listener.start()
+
+    def _fill_mics(self, _=None) -> None:
+        for key in list(self.mics.keys()):
+            del self.mics[key]
+        default = default_input_device()
+        options = [(DEFAULT_DEVICE, f"System Default ({default})" if default else "System Default")]
+        options += [(name, name) for name in list_input_devices()]
+        for value, label in options:
+            item = rumps.MenuItem(label, callback=self._pick_mic)
+            item.value = value
+            item.state = value == self.settings.input_device
+            self.mics.add(item)
+        self.mics.add(None)
+        self.mics.add(rumps.MenuItem("Refresh Devices", callback=self._fill_mics))
 
     def _pick_mic(self, sender) -> None:
-        name = sender._device_name
-        for item in self.mic_menu.values():
-            if hasattr(item, "_device_name"):
-                item.state = item._device_name == name
-        self.config.input_device = name
-        self.config.save()
-        self.pipeline.recorder.device_name = name
-        log.info("Input device set to %r", name)
+        self.settings.input_device = sender.value
+        self.settings.save()
+        self.controller.recorder.device_name = sender.value
+        self._fill_mics()
 
-    def _refresh_mics(self, sender) -> None:
-        self._populate_mic_menu()
-
-    # -- menu callbacks (run on the main thread) --
-
-    def _toggle_cleanup(self, sender) -> None:
-        sender.state = not sender.state
-        self.config.cleanup_enabled = bool(sender.state)
-        self.config.save()
-
-    def _restart_listener(self) -> None:
-        self.hotkey.stop()
-        self.hotkey = make_listener(
-            self.config.hotkey, self.config.input_mode, self.pipeline
-        )
-        self.hotkey.start()
-
-    def _pick_hotkey(self, sender) -> None:
-        name = sender._hotkey_name
-        if name == self.config.hotkey:
-            return
-        for item in self.menu["Hotkey"].values():
-            item.state = item._hotkey_name == name
-        self.config.hotkey = name
-        self.config.save()
-        self._restart_listener()
-
-    def _pick_input_mode(self, sender) -> None:
-        mode = sender._input_mode
-        if mode == self.config.input_mode:
-            return
-        for item in self.menu["Input Mode"].values():
-            item.state = item._input_mode == mode
-        self.config.input_mode = mode
-        self.config.save()
-        self._restart_listener()
-        log.info("Input mode set to %r", mode)
-
-    def _pick_model(self, sender) -> None:
-        repo = sender._model_repo
-        if repo == self.config.whisper_model:
-            return
-        for item in self.menu["Whisper Model"].values():
-            item.state = item._model_repo == repo
-        self.config.whisper_model = repo
-        self.config.save()
-        rumps.notification(
-            "Sotto", "", "Whisper model changed — restart the app to apply."
-        )
-
-    def _pick_stream_model(self, sender) -> None:
-        repo = sender._model_repo
-        if repo == self.config.streaming_whisper_model:
-            return
-        for item in self.menu["Streaming Model"].values():
-            item.state = item._model_repo == repo
-        self.config.streaming_whisper_model = repo
-        self.config.save()
-        rumps.notification(
-            "Sotto", "", "Streaming model changed — restart the app to apply."
-        )
-
-    def _quit(self, sender) -> None:
-        self._stop_meter()
-        self.hud.teardown()
-        self.hotkey.stop()
-        self.pipeline.shutdown()
+    def _quit(self, _) -> None:
+        self._listener.stop()
+        self._escape.stop()
+        self.controller.close()
         rumps.quit_application()
 
 
-def run_app(config: Config | None = None) -> None:
-    DictationApp(config).run()
+def run_app(settings: Settings) -> None:
+    DictationApp(settings).run()

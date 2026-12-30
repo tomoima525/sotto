@@ -1,0 +1,40 @@
+{"id":"mix-01","split":"dev","language":"ja","code_switch":true,"prompt":"このPull Requestをレビューして、問題がなければマージしてください。","terms":["Pull Request"]}
+{"id":"mix-02","split":"test","language":"ja","code_switch":true,"prompt":"GitHub Actionsのワークフローが失敗しているので、ログを確認してください。","terms":["GitHub Actions"]}
+{"id":"mix-03","split":"dev","language":"ja","code_switch":true,"prompt":"TypeScriptの型エラーを直してから、もう一度テストを実行して。","terms":["TypeScript"]}
+{"id":"mix-04","split":"test","language":"ja","code_switch":true,"prompt":"えーと、APIのtimeoutを30秒にしてください。","intended":"APIのtimeoutを30秒にしてください。","terms":["API","timeout"]}
+{"id":"mix-05","split":"dev","language":"ja","code_switch":true,"prompt":"Next.jsのApp Routerで実装してください。","terms":["Next.js","App Router"]}
+{"id":"mix-06","split":"test","language":"ja","code_switch":true,"prompt":"useEffectの依存配列に、user IDを追加しました。","terms":["useEffect","user ID"]}
+{"id":"mix-07","split":"dev","language":"ja","code_switch":true,"prompt":"PostgreSQLのインデックスを追加したら、クエリがかなり速くなりました。","terms":["PostgreSQL"]}
+{"id":"mix-08","split":"test","language":"ja","code_switch":true,"prompt":"Dockerのコンテナを再起動しても、Redisに接続できません。","terms":["Docker","Redis"]}
+{"id":"mix-09","split":"dev","language":"ja","code_switch":true,"prompt":"CloudWatchのログを見ると、Lambdaがメモリ不足で落ちています。","terms":["CloudWatch","Lambda"]}
+{"id":"mix-10","split":"test","language":"ja","code_switch":true,"prompt":"S3のバケットにアップロードしたファイルが、まだ見えないんですけど。","terms":["S3"]}
+{"id":"mix-11","split":"dev","language":"ja","code_switch":true,"prompt":"あの、main branchにはまだpushしないでください。","intended":"main branchにはまだpushしないでください。","terms":["main branch","push"]}
+{"id":"mix-12","split":"test","language":"ja","code_switch":true,"prompt":"このバグは、Linearにチケットを作っておいてください。","terms":["Linear"]}
+{"id":"mix-13","split":"dev","language":"ja","code_switch":true,"prompt":"Slackで共有したFigmaのリンクを確認してもらえますか。","terms":["Slack","Figma"]}
+{"id":"mix-14","split":"test","language":"ja","code_switch":true,"prompt":"PythonのスクリプトをRustで書き直したいです。","terms":["Python","Rust"]}
+{"id":"mix-15","split":"dev","language":"ja","code_switch":true,"prompt":"OAuthのトークンが期限切れなので、refresh tokenを使ってください。","terms":["OAuth","refresh token"]}
+{"id":"mix-16","split":"test","language":"ja","code_switch":true,"prompt":"まずstagingにデプロイして、問題なければproductionに反映します。","terms":["staging","production"]}
+{"id":"mix-17","split":"dev","language":"ja","code_switch":true,"prompt":"このコンポーネントをリファクタして。After that, run all the tests.","terms":["After that","tests"]}
+{"id":"mix-18","split":"test","language":"ja","code_switch":true,"prompt":"Can you check the error log? たぶん、昨日の変更が原因だと思います。","terms":["error log"]}
+{"id":"mix-19","split":"dev","language":"ja","code_switch":true,"prompt":"Claude Codeに、テストを書いてもらいました。","terms":["Claude Code"]}
+{"id":"mix-20","split":"test","language":"ja","code_switch":true,"prompt":"READMEを更新して、commit messageは英語で書いてください。","terms":["README","commit message"]}
+{"id":"ja-01","split":"dev","language":"ja","prompt":"えー、明日のミーティングは、あの、10時からでお願いします。","intended":"明日のミーティングは10時からでお願いします。"}
+{"id":"ja-02","split":"test","language":"ja","prompt":"えっと、請求書は、その、金曜日までに送っていただけると助かります。","intended":"請求書は金曜日までに送っていただけると助かります。"}
+{"id":"ja-03","split":"dev","language":"ja","prompt":"来週の水曜日、いや、木曜日に変更してください。","intended":"来週の木曜日に変更してください。"}
+{"id":"ja-04","split":"test","language":"ja","prompt":"予算は50万円、じゃなくて、80万円です。","intended":"予算は80万円です。"}
+{"id":"ja-05","split":"dev","language":"ja","prompt":"お疲れ様です。先ほどの件ですが、内容を確認しました。大きな問題はないと思いますが、二つだけ気になった点があるので、後ほどまとめて送ります。"}
+{"id":"ja-06","split":"test","language":"ja","prompt":"昨日の打ち合わせでは、まず今月の進み具合を確認しました。そのあと、来月の予定について話し合って、公開日は少し遅らせることに決めました。"}
+{"id":"ja-07","split":"dev","language":"ja","prompt":"お願いします。"}
+{"id":"ja-08","split":"test","language":"ja","prompt":"はい、大丈夫です。"}
+{"id":"ja-09","split":"test","language":"ja","free":true,"prompt":"日本語で自由に10秒ほど：今日の予定を話してください。"}
+{"id":"en-01","split":"dev","language":"en","prompt":"Um, could you, uh, send me the latest version of the document?","intended":"Could you send me the latest version of the document?"}
+{"id":"en-02","split":"test","language":"en","prompt":"So, um, I think we should, you know, wait until Friday.","intended":"I think we should wait until Friday."}
+{"id":"en-03","split":"dev","language":"en","prompt":"Let's meet at ten, no, sorry, eleven tomorrow morning.","intended":"Let's meet at eleven tomorrow morning."}
+{"id":"en-04","split":"test","language":"en","prompt":"Thanks for the update. I looked at the numbers this morning, and most of them look fine. I have one question about the last page, so let's talk about it this afternoon."}
+{"id":"en-05","split":"test","language":"en","prompt":"Please restart the server and check whether the database migration finished."}
+{"id":"en-06","split":"dev","language":"en","prompt":"Sounds good."}
+{"id":"en-07","split":"test","language":"en","prompt":"Yes, please."}
+{"id":"en-08","split":"test","language":"en","free":true,"prompt":"Speak freely in English for about 10 seconds: describe what you worked on yesterday."}
+{"id":"none-01","split":"dev","language":"none","prompt":"(say nothing for 5 seconds)"}
+{"id":"none-02","split":"test","language":"none","prompt":"(say nothing; type on the keyboard for 5 seconds)"}
+{"id":"none-03","split":"test","language":"none","prompt":"(say nothing; breathe, cough or move your chair for 5 seconds)"}

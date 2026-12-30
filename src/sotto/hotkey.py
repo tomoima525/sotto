@@ -3,7 +3,7 @@
 We poll the key's live state with Quartz instead of installing a CGEventTap
 (as pynput does). A listen-only event tap is silently disabled by macOS when
 its callback is starved — which happens on a fanless Mac while the worker
-thread runs Whisper + the LLM — and pynput never re-enables it, so key events
+thread runs the speech models — and pynput never re-enables it, so key events
 (notably the release) just stop arriving with no error. Polling reads the
 current state every tick, so heavy CPU load can at most delay an edge by one
 poll interval; it can never drop one.
@@ -40,6 +40,7 @@ KEY_MAP: dict[str, tuple[str, int]] = {
     "alt_r": ("flag", _NX_DEVICE_RALT),  # Right Option
     "cmd_r": ("flag", _NX_DEVICE_RCMD),  # Right Command
     "f13": ("key", 0x69),
+    "esc": ("key", 0x35),  # cancel only; not offered as a dictation hotkey
 }
 
 POLL_INTERVAL_S = 0.02  # 50 Hz; negligible CPU, sub-frame latency for a hold
@@ -73,6 +74,10 @@ class HotkeyListener:
         self._held = False
         self._running = False
         self._thread: threading.Thread | None = None
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None
 
     def start(self) -> None:
         if self._thread is not None:
@@ -109,18 +114,10 @@ class HotkeyListener:
             log.exception("Hotkey callback failed")
 
 
-def make_listener(key_name: str, input_mode: str, pipeline) -> HotkeyListener:
-    """Wire a HotkeyListener to a pipeline according to the input mode.
-
-    hold:   press starts recording, release stops it.
-    toggle: each press flips recording on/off; release is ignored.
-    """
-    if input_mode == "streaming":
-        return HotkeyListener(key_name, on_press=pipeline.toggle_streaming)
+def make_listener(key_name: str, input_mode: str, controller) -> HotkeyListener:
+    """hold: press starts, release stops. toggle: each press flips recording."""
     if input_mode == "toggle":
-        return HotkeyListener(key_name, on_press=pipeline.toggle_recording)
+        return HotkeyListener(key_name, on_press=controller.toggle)
     return HotkeyListener(
-        key_name,
-        on_press=pipeline.begin_recording,
-        on_release=pipeline.end_recording,
+        key_name, on_press=controller.start, on_release=controller.stop
     )

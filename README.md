@@ -1,107 +1,124 @@
-# Sotto
+# Sotto v2
 
-> _sotto voce_ — in a quiet voice · **そっと** — softly, unobtrusively
+Fully local dictation for macOS on Apple Silicon. Hold a hotkey, speak, and the
+text is pasted at your cursor.
 
-Fully-local dictation for macOS (Apple Silicon). Hold a hotkey, speak in English or Japanese, release — your words are transcribed with Whisper, lightly cleaned up by a small local LLM (punctuation, filler-word removal), and pasted at the cursor of whatever app you're in.
+> v2 is an evaluation branch. It installs as `sotto-v2` with its own settings, so
+> it can sit beside v1 (`sotto`). See [the evaluation](docs/v2-evaluation.md)
+> before replacing v1.
 
-Everything runs on-device via [MLX](https://github.com/ml-explore/mlx). No audio or text ever leaves your Mac, and nothing is persisted — audio and transcripts live only in RAM.
+## How it works
 
-- **ASR**: `mlx-community/whisper-large-v3-turbo` (EN/JA auto-detect)
-- **Cleanup**: `mlx-community/Qwen3.5-4B-4bit` (can be toggled off)
-- **Memory**: ~4.5 GB resident while running
-- **Latency**: ~1 s when the transcript needs no cleanup, ~2–3 s when the LLM runs (after warmup)
+1. While you speak, a small window shows live text from Qwen3-ASR-1.7B.
+2. At each pause of a second or more, that part is read once more for the final text.
+3. When you release the key, the last part is read and the text is pasted. Live
+   drafts are never pasted.
+
+The models are replaceable: see [Models](#models).
+
+v2 has no cleanup LLM. Details are in [the architecture notes](docs/v2-architecture.md).
 
 ## Setup
 
-### From HomeBrew
-
-```
-brew install tomoima525/sotto/sotto
-sotto download   # one-time model fetch (~4 GB)
-sotto run        # menu bar app
-```
-
-Tap repo: https://github.com/tomoima525/homebrew-sotto
-
-### From source
-
-Requires [uv](https://docs.astral.sh/uv/) and an Apple Silicon Mac.
+Needs Apple Silicon, Python 3.12 and [uv](https://docs.astral.sh/uv/). Tested on macOS 26.
 
 ```sh
 uv sync
-uv run sotto download   # one-time, ~4 GB into the HuggingFace cache
+uv run sotto-v2 download   # 2.5 GB, once; every file is checked against a pinned SHA-256
+uv run sotto-v2 status     # models and permissions
+uv run sotto-v2            # menu bar app
 ```
 
-### macOS permissions
+macOS asks for three permissions for the app that launches Sotto (such as your
+terminal): **Microphone**, **Input Monitoring** (hotkey) and **Accessibility**
+(paste). Restart that app after granting them.
 
-macOS attributes permissions to the **app you launch from** — during development that's your terminal (Terminal.app, iTerm2, Ghostty, ...). Grant your terminal all three in **System Settings → Privacy & Security**:
+Don't run v1 and v2 at the same time with the same hotkey: both would record.
 
-| Permission           | Used for                            | Symptom if missing              |
-| -------------------- | ----------------------------------- | ------------------------------- |
-| **Microphone**       | recording your voice                | recordings are silent (rms ≈ 0) |
-| **Input Monitoring** | the global hold-to-talk hotkey      | hotkey silently does nothing    |
-| **Accessibility**    | simulated ⌘V to paste at the cursor | text never appears              |
+## Use
 
-Microphone prompts automatically on first recording. The other two usually need to be added manually (+ button → select your terminal app). **Restart the terminal after granting.** If you switch terminal apps, re-grant.
+- **Hold to talk**: hold Right Option, speak, release.
+- **Toggle**: press to start, press again to stop.
+- **Esc** cancels while recording or transcribing. The app in front also receives the key.
+- If you switch apps before the text is ready, it is copied, not pasted into the wrong app.
 
-Run the permission doctor to check:
+| Language | Use it when |
+|---|---|
+| Universal (default) | you switch languages, or use English terms in Japanese |
+| Japanese | you speak Japanese; keeps fewer English terms in our small test |
+| English | you speak only English |
+
+Universal writes some katakana words in Latin letters ("cross-country ski"). The
+other settings avoid that.
+
+## Models
+
+The menu picks the model for each job. Changes apply at once; a new model may need
+a download first.
+
+| Menu | Setting | Default | Job |
+|---|---|---|---|
+| Live Text | `draft_model` | `"qwen"` | text shown while you speak; `""` turns it off |
+| Final Text | `final_model` | `"qwen"` | the text that is pasted |
+| Japanese Text | `japanese_model` | `""` | optional: writes the final text when speech is clearly Japanese |
+
+`"haas"` (Haas-ja-v1.5) is the other built-in model. It is the most accurate on plain
+Japanese and leaves out fillers, but it understands only Japanese and loses English
+terms. To add a model, see [the architecture notes](docs/v2-architecture.md#replacing-a-model).
+
+## Settings
+
+`~/Library/Application Support/sotto-v2/config.toml`. On first run v2 copies your
+v1 hotkey, language, microphone and input mode; v1's file is never changed. v1's
+cleanup, Whisper and streaming settings are ignored, and v1's Streaming mode
+becomes Toggle.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `model_policy` | `"warm"` | `"lazy"` keeps one recognizer loaded: less memory, slower language switches |
+| `draft_model`, `final_model`, `japanese_model` | see [Models](#models) | |
+| `lid_min_speech_seconds` | `2.0` | with a Japanese model: shorter speech goes to the final model |
+| `lid_ja_min_probability` | `0.85` | needed to choose the Japanese model |
+| `lid_ja_min_margin` | `0.20` | needed lead over the next language |
+| `lid_window_seconds` | `3.0` | audio per language check |
+
+## Check each stage
 
 ```sh
-uv run sotto hotkey-test
+uv run sotto-v2 devices
+uv run sotto-v2 record --seconds 3
+uv run sotto-v2 lid --seconds 4
+uv run sotto-v2 transcribe --seconds 5 --language auto
+uv run sotto-v2 transcribe --wav clip.wav    # 16 kHz mono 16-bit
+uv run sotto-v2 inject "テスト"
+uv run sotto-v2 hotkey-test
 ```
 
-It prints Accessibility status and `DOWN`/`UP` when you press the hotkey; silence on keypress means Input Monitoring is missing.
-
-## Usage
+## Tests and benchmarks
 
 ```sh
-uv run sotto run        # menu bar app
+uv run pytest                                        # no models or network needed
+uv run python benchmarks/make_smoke.py
+SOTTO_MODEL_TESTS=1 uv run pytest -m models          # real models, network blocked
 ```
 
-Hold **Right Option (⌥)**, speak, release. The cleaned text is pasted into the focused text field and your previous clipboard is restored. (Prefer not to hold the key? Switch **Input Mode** to **Toggle** and press once to start, again to stop.)
+See [benchmarks/README.md](benchmarks/README.md) for the v1/v2 comparison.
 
-### Input modes
+## Privacy
 
-- **Hold to talk** — hold the hotkey while speaking, release to transcribe.
-- **Toggle** — press once to start, again to stop.
-- **Streaming (live preview)** — press once to start; a floating overlay shows your words **as you speak**: while a phrase is still in progress a draft preview updates roughly twice a second, then the finished phrase replaces it, transcribed by a small fast Whisper model. Press again to stop; the full transcript is cleaned up by the LLM and pasted once into the focused app. The overlay never steals focus. Streaming uses a separate, smaller model for low latency — pick it under **Streaming Model**: **Small** (balanced, for daily use) or **Base** (faster, lower accuracy). The small model's accuracy only affects the live preview: when you stop, the whole dictation is re-transcribed once by the main (turbo) model before cleanup, so the pasted text doesn't inherit the preview's errors. That re-pass adds stop latency proportional to how long you spoke; set `streaming_refine = false` in `config.toml` to paste the small model's transcript directly, and dictations over 2 minutes skip the re-pass automatically.
-
-Menu bar: 🎤 idle · live waveform while recording · ✍️ processing · 🟢 streaming. The recording waveform is driven by your mic level, so a flat line while you speak means the wrong input device is selected. The menu lets you toggle LLM cleanup, choose the input mode, set the language (**Universal** auto-detects from the audio; force **English** or **Japanese** for short utterances that auto-detect gets wrong), pick the microphone (the **Microphone** submenu shows which device is in use — virtual devices from Loom/Zoom/etc. can silently become the system default), change the hotkey (Right Option / Right Command / F13), and switch the Whisper / Streaming models.
-
-Config lives at `~/Library/Application Support/sotto/config.toml`.
-
-### Cleanup gate
-
-Whisper already returns punctuated, capitalized text in both languages, so on a
-filler-free utterance the cleanup LLM spends ~1 s to hand back what it was given
-— and occasionally rewrites Japanese politeness forms it was told to preserve.
-Sotto therefore runs the LLM only when the transcript actually needs it: when it
-contains filler words, or when it lacks sentence-final punctuation (a fragment).
-On clean dictation this removes roughly half the post-release latency.
-
-The tradeoff is that skipped transcripts also miss the LLM's incidental fixes
-(e.g. "ten thirty" → "10:30"). To always run the model, set `cleanup_gate = false`
-in `config.toml`. To turn cleanup off entirely, use the menu bar toggle.
-
-### Testing each stage
-
-```sh
-uv run sotto devices                # list input devices, show selected
-uv run sotto record --seconds 3     # mic level check
-uv run sotto transcribe --seconds 5 # record + Whisper
-uv run sotto transcribe --language ja  # force Japanese (auto/en/ja)
-uv run sotto stream --seconds 15    # streaming: live segments + final cleaned text
-uv run sotto stream --model mlx-community/whisper-base-mlx  # try a faster model
-uv run sotto clean "um so I think uh we should ship it"
-uv run sotto clean --force "Already clean."  # bypass the gate, always run the LLM
-uv run sotto gate-test              # cleanup gate: decisions + time saved (no mic needed)
-uv run sotto gate-test --no-verify  # gate decisions only, instant (skips the model load)
-uv run sotto inject "テスト ✅" --delay 3  # focus a text field within 3s
-uv run sotto run --no-menubar       # full pipeline, headless with logs
-```
+Audio and transcripts stay in memory and are never written to disk or logged,
+including with `--debug`. The network is used only by `download`.
 
 ## Limitations
 
-- Doesn't work in secure input fields (passwords) — macOS blocks synthetic events there by design.
-- Non-text clipboard contents (images, files) are not restored after pasting.
-- The `fn` key can't be used as the hotkey (not visible to event taps).
+- Live text is about half a second behind and can change until the part is final.
+- Live text is visible to anyone who can see your screen, including in screen sharing.
+- Secure input fields (passwords) don't accept pasted text; macOS blocks this.
+- After a paste, only plain text is restored to the clipboard, not images or files.
+- `fn` can't be the hotkey.
+- `packaging/homebrew` still describes v1.
+
+## Licences
+
+Sotto is MIT. Bundled code and models are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
