@@ -38,6 +38,8 @@ Don't run v1 and v2 at the same time with the same hotkey: both would record.
 ## Use
 
 - **Hold to talk**: hold Right Option, speak, release.
+- **Hotkey** in the menu: Right Option (default), Left Option, Right Command or F13.
+  The key keeps its normal use, so with Left Option, shortcuts like ⌥← also start recording.
 - **Toggle**: press to start, press again to stop.
 - **Esc** cancels while recording or transcribing. The app in front also receives the key.
 - If you switch apps before the text is ready, it is copied, not pasted into the wrong app.

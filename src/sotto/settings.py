@@ -23,7 +23,7 @@ SETTINGS_PATH = _SUPPORT / "sotto-v2" / "config.toml"
 V1_PATH = _SUPPORT / "sotto" / "config.toml"
 
 CHOICES = {
-    "hotkey": ("alt_r", "cmd_r", "f13"),
+    "hotkey": ("alt_r", "alt_l", "cmd_r", "f13"),
     "language": ("auto", "ja", "en"),
     "input_mode": ("hold", "toggle"),
     "model_policy": ("warm", "lazy"),

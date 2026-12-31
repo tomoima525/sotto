@@ -31,7 +31,8 @@ DISPLAY = {
     State.ERROR: ("⚠️", "Models failed to load; restart with --debug"),
 }
 LABELS = {
-    "hotkey": {"alt_r": "Right Option (⌥)", "cmd_r": "Right Command (⌘)", "f13": "F13"},
+    "hotkey": {"alt_r": "Right Option (⌥)", "alt_l": "Left Option (⌥)",
+               "cmd_r": "Right Command (⌘)", "f13": "F13"},
     "language": {"auto": "Universal (detect)", "ja": "Japanese (日本語)", "en": "English"},
     "input_mode": {"hold": "Hold to talk", "toggle": "Toggle (press to start / stop)"},
     "draft_model": {**catalog.recognizers(), "": "Off"},
