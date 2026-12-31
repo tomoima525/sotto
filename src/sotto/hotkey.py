@@ -11,7 +11,7 @@ poll interval; it can never drop one.
 Modifier keys (Option/Command) are read from the modifier-flags state rather
 than CGEventSourceKeyState, which does not reliably report modifiers. The
 flags word carries device-specific bits that distinguish left from right, so a
-right-hand hotkey never triggers on the left key. Regular keys (F13) use
+hotkey on one side never triggers on the other side's key. Regular keys (F13) use
 CGEventSourceKeyState by virtual keycode.
 
 Still requires the host process to have Input Monitoring + Accessibility.
@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 # Device-specific modifier-flag bits (IOKit NX_DEVICE*KEYMASK): these appear in
 # the low bits of the modifier-flags word and distinguish left vs right.
 _NX_DEVICE_RCMD = 0x10
+_NX_DEVICE_LALT = 0x20
 _NX_DEVICE_RALT = 0x40
 
 # name -> (kind, value):
@@ -38,6 +39,7 @@ _NX_DEVICE_RALT = 0x40
 #   "key":  value is a virtual keycode tested against CGEventSourceKeyState
 KEY_MAP: dict[str, tuple[str, int]] = {
     "alt_r": ("flag", _NX_DEVICE_RALT),  # Right Option
+    "alt_l": ("flag", _NX_DEVICE_LALT),  # Left Option
     "cmd_r": ("flag", _NX_DEVICE_RCMD),  # Right Command
     "f13": ("key", 0x69),
     "esc": ("key", 0x35),  # cancel only; not offered as a dictation hotkey

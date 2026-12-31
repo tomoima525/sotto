@@ -41,3 +41,10 @@ def test_choosing_a_missing_model_offers_the_download(app):
     haas.callback(haas)
     assert app.controller is not old and "haas" in app.controller.engine.config.assets
     assert app.download.callback is not None and "GB" in app.download.title
+
+
+def test_left_option_can_be_chosen_as_the_hotkey(app):
+    menu = app.menu["Hotkey"]
+    menu["Left Option (⌥)"].callback(menu["Left Option (⌥)"])
+    assert app.saved[-1]["hotkey"] == "alt_l"
+    assert [i.title for i in menu.values() if i.state] == ["Left Option (⌥)"]
