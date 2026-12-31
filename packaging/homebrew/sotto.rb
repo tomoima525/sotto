@@ -16,7 +16,7 @@ class Sotto < Formula
   license "MIT"
 
   depends_on arch: :arm64
-  depends_on :macos
+  depends_on macos: :sequoia
   depends_on "python@3.12"
 
   # >>> resource blocks go here (generated; see ./README.md) <<<
@@ -37,7 +37,6 @@ class Sotto < Formula
     # (`using: :nounzip` does not prevent this.) Copying the cached download to
     # its real filename and pip-installing the file sidesteps staging entirely.
     resources.each do |r|
-      r.fetch
       wheel = buildpath/File.basename(r.url)
       cp r.cached_download, wheel
       venv.pip_install wheel

@@ -24,11 +24,9 @@ sotto install-app   # adds Sotto.app to ~/Applications
 
 Tap repo: https://github.com/tomoima525/homebrew-sotto
 
-> Until 2.0.0 is released there, Homebrew installs 1.1.0, which has no `install-app`. Use the source install below.
-
 ### From source
 
-Requires [uv](https://docs.astral.sh/uv/) and an Apple Silicon Mac. Tested on macOS 26.
+Requires [uv](https://docs.astral.sh/uv/) and an Apple Silicon Mac with macOS 15 or later. Tested on macOS 26.
 
 ```sh
 uv sync

@@ -10,9 +10,8 @@ Two delivery formats are possible:
 - **Cask** (future) — a notarized, self-contained `Sotto.app`. Requires an Apple
   Developer ID for signing + notarization.
 
-The published formula is still 1.1.0. `sotto.rb` here is the skeleton for 2.0.0:
-its `sha256` is a placeholder until that tag exists, and every `resource` block
-must be regenerated, because the dependencies changed.
+`sotto.rb` here is a skeleton. `make_formula.py` fills in the `sha256` and the
+`resource` blocks to make the formula that goes in the tap.
 
 Apple Silicon only — MLX has no Intel build (`depends_on arch: :arm64`).
 `sounddevice` bundles its own PortAudio, so there is no system audio dependency.
@@ -42,28 +41,19 @@ needs a matching tag.
    brew fetch tomoima525/sotto/sotto   # prints the real sha256 on mismatch
    ```
 
-## Generating the dependency resources
+## Generating the formula
 
 `brew update-python-resources` **does not work here** — it pins resolution with
-`--uploaded-prior-to` and fails to resolve this tree. Generate the resources
-from a plain pip dry-run report instead:
+`--uploaded-prior-to` and fails to resolve this tree. Build the formula from
+`uv.lock` instead, so users get the versions that were tested:
 
 ```sh
-python3.12 -m pip install --dry-run --ignore-installed \
-  --report /tmp/pipreport.json \
-  "https://github.com/tomoima525/sotto/archive/refs/tags/2.0.0.tar.gz"
+uv run --with packaging python packaging/homebrew/make_formula.py <sha256> > sotto.rb
 ```
 
-Then emit one `resource` block per entry in `/tmp/pipreport.json`
-(`download_info.url` + `archive_info.hashes.sha256`), with these rules:
-
-- **Exclude `sotto` itself** (it's the main package, not a resource).
-- **Hyphenate resource names** to the PyPI-canonical form
-  (`huggingface_hub` → `huggingface-hub`, `tomli_w` → `tomli-w`,
-  `typing_extensions` → `typing-extensions`), or `brew audit` rejects them.
-
-The result is wheels plus the `rumps` sdist. 1.x needed ~55; 2.0 no longer pulls in
-`torch`, so nothing has to be left out.
+MLX has separate builds for macOS 15 and macOS 26, so the formula picks one with
+`on_sequoia` and `on_tahoe`. Everything else has one wheel, except `rumps`, which
+is an sdist.
 
 ## Install method: pip-install cached downloads (not resource staging)
 
@@ -81,7 +71,6 @@ pip-installs the file, sidestepping staging entirely:
 def install
   venv = virtualenv_create(libexec, "python3.12")
   resources.each do |r|
-    r.fetch
     wheel = buildpath/File.basename(r.url)
     cp r.cached_download, wheel
     venv.pip_install wheel
@@ -136,6 +125,5 @@ to `install-app`.
 
 ## Updating for new releases
 
-If dependencies are **unchanged**, only `url` + `sha256` change — re-run
-`brew fetch` for the new sha and bump those two lines. If dependencies
-changed, regenerate the resources via the pip-report method above.
+Change the tag in `sotto.rb`'s `url`, then get the new sha and regenerate the
+formula as above.
