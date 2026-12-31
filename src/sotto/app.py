@@ -10,7 +10,7 @@ from collections import deque
 import rumps
 from libdispatch import dispatch_async, dispatch_get_main_queue
 
-from . import __version__, catalog, store
+from . import __version__, bundle, catalog, store
 from .backends import ModelManager
 from .controller import DictationController, Outcome, Result, State
 from .engine import Engine, EngineConfig
@@ -22,13 +22,15 @@ from .sink import PasteSink
 
 log = logging.getLogger(__name__)
 
+DETAILS = "see ~/Library/Logs/Sotto.log" if bundle.running_in_app() else "restart with --debug"
+
 # state -> (menu bar title, status line)
 DISPLAY = {
     State.LOADING: ("⏳", "Loading models…"),
     State.IDLE: ("🎤", "Ready"),
     State.RECORDING: ("🔴", "Recording (Esc cancels)"),
     State.PROCESSING: ("✍️", "Transcribing…"),
-    State.ERROR: ("⚠️", "Models failed to load; restart with --debug"),
+    State.ERROR: ("⚠️", f"Models failed to load; {DETAILS}"),
 }
 LABELS = {
     "hotkey": {"alt_r": "Right Option (⌥)", "alt_l": "Left Option (⌥)",
@@ -42,7 +44,7 @@ LABELS = {
 # Outcomes the user must hear about: nothing was pasted, though they spoke.
 NOTICES = {
     Outcome.FOCUS_CHANGED: "You switched apps, so the text was copied instead. Press ⌘V to paste it.",
-    Outcome.FAILED: "Dictation failed. Run with --debug for details.",
+    Outcome.FAILED: f"Dictation failed; {DETAILS}.",
 }
 NO_ACCESS = "Allow Sotto under Privacy & Security > Accessibility. The text was copied; press ⌘V."
 
@@ -272,4 +274,6 @@ class DictationApp(rumps.App):
 
 
 def run_app(settings: Settings) -> None:
+    if bundle.running_in_app():
+        bundle.request_permissions()
     DictationApp(settings).run()

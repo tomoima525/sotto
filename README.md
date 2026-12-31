@@ -25,15 +25,51 @@ Needs Apple Silicon, Python 3.12 and [uv](https://docs.astral.sh/uv/). Tested on
 ```sh
 uv sync
 uv run sotto-v2 download   # 2.5 GB, once; every file is checked against a pinned SHA-256
-uv run sotto-v2 status     # models and permissions
-uv run sotto-v2            # menu bar app
+uv run sotto-v2 install-app   # adds Sotto.app to ~/Applications
 ```
 
-macOS asks for three permissions for the app that launches Sotto (such as your
-terminal): **Microphone**, **Input Monitoring** (hotkey) and **Accessibility**
-(paste). Restart that app after granting them.
+`install-app` needs Apple's command line tools. If they are missing, run
+`xcode-select --install` first.
 
-Don't run v1 and v2 at the same time with the same hotkey: both would record.
+Then, once:
+
+1. Open **Sotto** from Spotlight (⌘Space) or `~/Applications`. It has no Dock
+   icon; look for ⏳, then 🎤, in the menu bar.
+2. In **System Settings > Privacy & Security**, turn on Sotto under **Input
+   Monitoring** (hotkey) and **Accessibility** (paste).
+3. Choose **Quit** in Sotto's menu and open it again.
+4. Hold Right Option and speak. Allow the **Microphone** when macOS asks, then
+   try again.
+
+To start Sotto when you log in, add it under **System Settings > General >
+Login Items**.
+
+### Updating, moving and removing the app
+
+- The app runs the code in this folder, so after `git pull && uv sync` just quit
+  and reopen it.
+- If you move this folder, run `uv run sotto-v2 install-app` again. macOS may then
+  need the permissions again; if Sotto is already listed but doesn't work, remove
+  it from the list with **−** and add it back.
+- The app works only on the Mac that built it. Don't copy it to another one.
+- To remove it, quit Sotto and move `~/Applications/Sotto.app` to the Trash.
+- If something goes wrong, look in `~/Library/Logs/Sotto.log`. It covers the latest
+  launch and never contains your transcripts.
+
+### Homebrew
+
+The Homebrew package is still v1, which has no `install-app`. Once v2 is released
+there, the same command will work after `brew install`, and the app will keep
+working after `brew upgrade`.
+
+### Running from a terminal
+
+`uv run sotto-v2` runs the same menu bar app without installing it. The three
+permissions then belong to your terminal, which you must restart after granting
+them. `uv run sotto-v2 status` shows the models and permissions.
+
+Run only one Sotto at a time (the app, a terminal or v1): with the same hotkey, all
+of them would record.
 
 ## Use
 

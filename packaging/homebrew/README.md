@@ -6,8 +6,11 @@ Two delivery formats are possible:
 - **Formula** (this doc) — installs the `sotto` CLI/menu-bar app into a Python
   virtualenv. No code signing required. Install with
   `brew install tomoima525/sotto/sotto`, then `sotto run`.
-- **Cask** (future) — a notarized `Sotto.app` for a clickable, Login-Item
-  experience. Requires an Apple Developer ID for signing + notarization.
+- **Cask** (future) — a notarized, self-contained `Sotto.app`. Requires an Apple
+  Developer ID for signing + notarization.
+
+From v2, formula users can also get a clickable app: see
+[Sotto.app from the formula](#sottoapp-from-the-formula-v2).
 
 Apple Silicon only — MLX has no Intel build (`depends_on arch: :arm64`).
 `sounddevice` bundles its own PortAudio, so there is no system audio dependency.
@@ -114,12 +117,35 @@ brew audit --tap=tomoima525/sotto --formula sotto
 brew test tomoima525/sotto/sotto
 ```
 
+## Sotto.app from the formula (v2)
+
+`sotto-v2 install-app` builds a small launcher in `~/Applications` that runs the
+formula's Python. Homebrew can't do this during `brew install`, because its
+sandbox blocks writing to the home folder, so tell users with a caveat. Add this
+to the formula with the first v2 release (v1 has no such command):
+
+```ruby
+def caveats
+  <<~EOS
+    Download the models (2.5 GB), then add Sotto.app to ~/Applications:
+      sotto-v2 download
+      sotto-v2 install-app
+    Before uninstalling, quit Sotto and move ~/Applications/Sotto.app to the Trash.
+  EOS
+end
+```
+
+The launcher uses `/opt/homebrew/opt/...` paths, not versioned `Cellar` ones, so
+it keeps working, with its permissions, after `brew upgrade`. Users only need to
+quit and reopen it. It must be run again if the formula moves to another Python
+minor version, because the path to Python changes.
+
 ## Permissions
 
 A formula install runs `sotto` as a CLI, so macOS attributes TCC permissions to
 the **terminal** that launches it (Microphone, Input Monitoring, Accessibility) —
-same as development. Document this for users, or steer them to the future Cask
-for a self-contained app that prompts for its own permissions.
+same as development. `Sotto.app` has its own permissions instead, so steer v2
+users to `install-app`.
 
 ## Updating for new releases
 
