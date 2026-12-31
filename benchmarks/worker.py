@@ -1,4 +1,4 @@
-"""Replay fixtures through v2's real gate, LID, router, recognizers and output
+"""Replay fixtures through Sotto's real gate, LID, router, recognizers and output
 policy, up to text-ready. Paste latency is NOT measured here.
 
 A replayed clip is available all at once, so every LID window is timed after

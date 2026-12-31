@@ -1,4 +1,4 @@
-# v2 architecture
+# Architecture
 
 ```mermaid
 flowchart TD
@@ -21,7 +21,7 @@ flowchart TD
 | `engine.py` | Drafts while you speak, final text on release. Knows models only by id |
 | `recognizers.py` | The `Recognizer` interface and one adapter per model family |
 | `catalog.py`, `model_manifest.json` | Which models exist, their pinned files and their adapter |
-| `settings.py` | Which model drafts and which finalizes; one-way import from v1 |
+| `settings.py` | Which model drafts and which finalizes |
 | `backends.py` | Silero, ECAPA, and the manager that owns loaded models |
 | `router.py` | Which model writes the final text of a part |
 | `controller.py` | State machine, sessions, cancellation, worker thread |
@@ -73,8 +73,8 @@ pin the model as above. Then:
 - **If reading ahead fails, live text stops** for that dictation and the part is
   read again on release.
 - **One worker thread owns every model.** MLX and ONNX work never overlaps.
-- **A press while busy is refused, not queued.** v1 queued it, so a press during
-  processing could start a recording later.
+- **A press while busy is refused, not queued.** A queued press could
+  start a recording later, when you no longer expect it.
 - **Cancel and paste exclude each other** through one lock, so a cancelled
   session cannot paste.
 - **Paste is tied to the app in front at release**, not to the window or field.
@@ -89,8 +89,7 @@ pin the model as above. Then:
 
 ## Differences from the specification
 
-| Specification | v2 | Why |
+| Specification | Sotto | Why |
 |---|---|---|
 | Haas for confident Japanese | Optional, off by default | Haas loses English terms in mixed speech, and language detection cannot tell mixed speech from plain Japanese |
 | Warn on clipping | Not included | The level meter shows input, but clipping is not flagged |
-| Command `sotto` | `sotto-v2` | Lets both versions be installed |

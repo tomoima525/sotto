@@ -2,6 +2,11 @@
 
 Measured 28 December 2026 on one MacBook Air (M2, 24 GB, macOS 26.7.3, AC power).
 
+> **Since then:** v2 became Sotto 2.0 and v1 was removed. This page is kept as it was
+> measured. To rerun the comparison with v1, or to rebuild its report, check out
+> `0f2e20e`, the last commit with the v1 benchmark code, and follow
+> `benchmarks/README.md` there.
+
 ## Recommendation: try v2 with live text, and keep v1 as the default for now
 
 The app now drafts and finalizes with Qwen (run G). On 40 real dictations it kept
@@ -393,7 +398,7 @@ uses less memory than v1. It uses more than v1 with cleanup turned off.
 | Key packages | mlx 0.31.2, mlx-whisper 0.4.3, mlx-lm 0.31.3 | mlx 0.33.0, mlx-audio 0.6.13, onnxruntime 1.32.0 |
 | Models | whisper-large-v3-turbo, Qwen3.5-4B-4bit | pinned in `src/sotto/model_manifest.json` |
 
-To reproduce, follow [benchmarks/README.md](../benchmarks/README.md). For run B:
+To reproduce, check out `0f2e20e` and follow `benchmarks/README.md`. For run B:
 
 ```sh
 uv run python benchmarks/make_levelled.py

@@ -1,8 +1,8 @@
 """Copy the test split with ja/en clips scaled to one normal speaking level.
 
-Many FLEURS clips are far quieter than a close microphone, and v1 rejects any
-recording with RMS under 0.003 before recognizing it. This set separates
-recognition quality from that volume cutoff. Each clip gets one constant gain;
+Many FLEURS clips are far quieter than a close microphone. Sotto 1.x rejected
+any recording with RMS under 0.003, so the comparison with it needed this set to
+separate recognition quality from volume. Each clip gets one constant gain;
 mixed and non-speech clips are copied unchanged.
 """
 
@@ -39,7 +39,7 @@ def main() -> None:
     (OUT / "manifest.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     low = [r["id"] for r in rows if r["language"] != "none"
            and float(np.sqrt(np.mean(load_wav(OUT / r["audio"]) ** 2))) < 0.003]
-    print(f"{len(rows)} clips; speech clips still under v1's cutoff: {len(low)}")
+    print(f"{len(rows)} clips; speech clips still under RMS 0.003: {len(low)}")
 
 
 if __name__ == "__main__":

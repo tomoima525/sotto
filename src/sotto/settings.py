@@ -1,13 +1,14 @@
-"""v2 settings. Stored apart from v1 so both versions can be installed.
+"""Settings, in the same file Sotto 1.x used.
 
-On first run, compatible v1 choices (hotkey, microphone, language, hold/toggle)
-are copied in. v1's file is only read. Its cleanup, Whisper and streaming keys
-have no meaning in v2 and are ignored, so they can never enable an LLM.
+A 1.x file keeps its hotkey, microphone, language and hold/toggle choices; its
+other keys are ignored. It is copied to config-1.x.toml first, for anyone going
+back. Previews of 2.0 used their own folder, which is moved here.
 """
 
 from __future__ import annotations
 
 import logging
+import shutil
 import tomllib
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -19,8 +20,8 @@ from . import catalog
 log = logging.getLogger(__name__)
 
 _SUPPORT = Path.home() / "Library" / "Application Support"
-SETTINGS_PATH = _SUPPORT / "sotto-v2" / "config.toml"
-V1_PATH = _SUPPORT / "sotto" / "config.toml"
+SETTINGS_PATH = _SUPPORT / "sotto" / "config.toml"
+PREVIEW_PATH = _SUPPORT / "sotto-v2" / "config.toml"
 
 CHOICES = {
     "hotkey": ("alt_r", "alt_l", "cmd_r", "f13"),
@@ -32,7 +33,28 @@ CHOICES = {
     "draft_model": ("", *catalog.recognizers()),
     "japanese_model": ("", *catalog.recognizers()),
 }
-_FROM_V1 = ("hotkey", "language", "input_mode", "input_device")
+
+
+def _read(path: Path) -> dict:
+    try:
+        return tomllib.loads(path.read_text())
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        log.warning("Could not read %s (%s); using defaults", path, type(e).__name__)
+        return {}
+
+
+def _bring_forward(path: Path, preview: Path) -> None:
+    """Back up a 1.x file, then move the preview's files here if there are any."""
+    backup = path.with_name("config-1.x.toml")
+    if path.exists() and not backup.exists() and "whisper_model" in _read(path):
+        shutil.copy2(path, backup)
+    if preview.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for old in (preview.with_name("verified-models.json"), preview):
+            if old.exists():
+                old.replace(path.with_name(old.name))
 
 
 @dataclass
@@ -72,20 +94,15 @@ class Settings:
         return cls(**good)
 
     @classmethod
-    def load(cls, path: Path | None = None, v1_path: Path | None = None) -> "Settings":
-        path, v1_path = path or SETTINGS_PATH, v1_path or V1_PATH
-        source = path if path.exists() else v1_path
+    def load(cls, path: Path | None = None, preview: Path | None = None) -> "Settings":
+        path, preview = path or SETTINGS_PATH, preview or PREVIEW_PATH
         try:
-            data = tomllib.loads(source.read_text())
-        except FileNotFoundError:
-            return cls()
-        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
-            log.warning("Could not read %s (%s); using defaults", source, type(e).__name__)
-            return cls()
-        if source == v1_path:
-            data = {k: data[k] for k in _FROM_V1 if k in data}
-            if data.get("input_mode") == "streaming":
-                data["input_mode"] = "toggle"  # same gesture, without the preview
+            _bring_forward(path, preview)
+        except OSError as e:
+            log.warning("Could not bring older settings forward (%s)", type(e).__name__)
+        data = _read(path)
+        if data.get("input_mode") == "streaming":  # 1.x; live text now always shows
+            data["input_mode"] = "toggle"
         return cls.from_dict(data)
 
     def save(self, path: Path | None = None) -> None:

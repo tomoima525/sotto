@@ -157,8 +157,8 @@ def cmd_run(args, settings) -> None:
 def main() -> None:
     from . import __version__
 
-    parser = argparse.ArgumentParser(prog="sotto-v2", description="Fully local dictation for macOS")
-    parser.add_argument("--version", action="version", version=f"sotto-v2 {__version__}")
+    parser = argparse.ArgumentParser(prog="sotto", description="Fully local dictation for macOS")
+    parser.add_argument("--version", action="version", version=f"sotto {__version__}")
     parser.add_argument("--debug", action="store_true", help="verbose logs (never transcripts)")
     parser.set_defaults(func=cmd_run, language=None)
     sub = parser.add_subparsers(dest="command")
