@@ -40,6 +40,16 @@ def test_a_moved_python_updates_the_app(tmp_path, commands, monkeypatch):
     assert "/elsewhere/bin/python" in (app / "Contents/Resources/launcher.c").read_text()
 
 
+def test_a_new_icon_updates_the_app(tmp_path, commands, monkeypatch):
+    app, icon = tmp_path / "Sotto.app", tmp_path / "Sotto.icns"
+    bundle.install(app)
+    assert (app / "Contents/Resources/Sotto.icns").read_bytes() == bundle.ICON.read_bytes()
+    icon.write_bytes(b"new")
+    monkeypatch.setattr(bundle, "ICON", icon)
+    assert bundle.install(app)
+    assert (app / "Contents/Resources/Sotto.icns").read_bytes() == b"new"
+
+
 def test_another_app_is_never_replaced(tmp_path, commands):
     info = tmp_path / "Sotto.app/Contents/Info.plist"
     info.parent.mkdir(parents=True)
