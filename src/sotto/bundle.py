@@ -24,18 +24,28 @@ from pathlib import Path
 
 BUNDLE_ID = "io.github.tomoima525.sotto"
 APP_PATH = Path.home() / "Applications" / "Sotto.app"
+ICON = Path(__file__).with_name("Sotto.icns")
 LOG_NAME = "Library/Logs/Sotto.log"
 
 INFO = {
     "CFBundleIdentifier": BUNDLE_ID,
     "CFBundleName": "Sotto",
     "CFBundleExecutable": "Sotto",
+    "CFBundleIconFile": "Sotto",
     "CFBundlePackageType": "APPL",
     "CFBundleShortVersionString": "1.0",  # of the launcher, not of Sotto
     "CFBundleVersion": "1",
     "LSUIElement": True,  # menu bar only, no Dock icon
     "NSHighResolutionCapable": True,
     "NSMicrophoneUsageDescription": "Sotto turns your speech into text on this Mac.",
+}
+
+# With the hardened runtime, macOS ignores DYLD_* variables, so another program
+# can't inject code to borrow Sotto's permissions (python -I does the same for
+# PYTHON* variables). Python and its packages are signed by others, hence the second.
+ENTITLEMENTS = {
+    "com.apple.security.device.audio-input": True,
+    "com.apple.security.cs.disable-library-validation": True,
 }
 
 LAUNCHER = r"""
@@ -62,7 +72,7 @@ int main(void) {
         int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); close(fd); }
     }
-    char *args[] = {@PYTHON@, "-P", "-m", "sotto", NULL};
+    char *args[] = {@PYTHON@, "-I", "-m", "sotto", NULL};
     if (access(args[0], X_OK) != 0) return fail();
     void *lib = dlopen(@LIBRARY@, RTLD_NOW | RTLD_GLOBAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return fail(); }
@@ -121,7 +131,9 @@ def _info(app: Path) -> dict | None:
 
 def _is_current(app: Path, source: str) -> bool:
     try:
-        if _info(app) != INFO or (app / "Contents/Resources/launcher.c").read_text() != source:
+        resources = app / "Contents/Resources"
+        if (_info(app) != INFO or (resources / "launcher.c").read_text() != source
+                or (resources / ICON.name).read_bytes() != ICON.read_bytes()):
             return False
         _run("/usr/bin/codesign", "--verify", "--strict", app)
     except (OSError, BundleError):
@@ -143,11 +155,15 @@ def install(app: Path = APP_PATH) -> bool:
         for folder in ("MacOS", "Resources"):
             (new / "Contents" / folder).mkdir(parents=True)
         (new / "Contents/Info.plist").write_bytes(plistlib.dumps(INFO))
+        shutil.copyfile(ICON, new / "Contents/Resources" / ICON.name)
         code = new / "Contents/Resources/launcher.c"
         code.write_text(source)
         _run("/usr/bin/cc", "-O2", "-Wall", "-framework", "CoreFoundation",
              "-o", new / "Contents/MacOS/Sotto", code)
-        _run("/usr/bin/codesign", "--force", "--sign", "-", new)
+        entitlements = Path(tmp) / "entitlements.plist"
+        entitlements.write_bytes(plistlib.dumps(ENTITLEMENTS))
+        _run("/usr/bin/codesign", "--force", "--sign", "-", "--options", "runtime",
+             "--entitlements", entitlements, new)
         if app.exists():
             shutil.move(app, Path(tmp) / "old.app")
         shutil.move(new, app)
