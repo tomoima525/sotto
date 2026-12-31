@@ -59,7 +59,7 @@ LAUNCHER = r"""
 static int fail(void) {
     CFUserNotificationDisplayAlert(0, kCFUserNotificationStopAlertLevel, NULL, NULL, NULL,
         CFSTR("Sotto can't start"),
-        CFSTR("Its Python install was moved or removed. Run \"sotto-v2 install-app\" again."),
+        CFSTR("Its Python install was moved or removed. Run \"sotto install-app\" again."),
         NULL, NULL, NULL, NULL);
     return 1;
 }

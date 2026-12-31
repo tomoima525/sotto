@@ -1,6 +1,6 @@
 [project]
 name = "sotto"
-version = "2.0.0.dev0"
+version = "2.0.0"
 description = "Fully-local dictation for macOS: hold a hotkey, speak, get text at your cursor"
 readme = "README.md"
 license = "MIT"
@@ -36,7 +36,7 @@ Repository = "https://github.com/tomoima525/sotto"
 Issues = "https://github.com/tomoima525/sotto/issues"
 
 [project.scripts]
-sotto-v2 = "sotto.cli:main"
+sotto = "sotto.cli:main"
 
 [build-system]
 requires = ["hatchling"]

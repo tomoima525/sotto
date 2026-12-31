@@ -18,6 +18,7 @@ import metrics as m
 from common import load_manifest
 
 NR = "NOT RUN"
+BASE = "V2-QWEN"  # the shipped model, read in one go
 STRATA = ("ja", "en", "mixed", "none")
 
 
@@ -57,14 +58,12 @@ def quality(run: Path, clips: dict) -> dict:
             raise SystemExit(f"{path.name} does not cover every clip of the split")
         rows_by[rows[0]["variant"]] = rows
         texts[rows[0]["variant"]] = {r["id"]: r["text"] for r in rows}
-    if "V1-DEFAULT" in rows_by:  # same recognizer output, before the LLM
-        texts["V1-NO-LLM"] = {r["id"]: r["raw"] for r in rows_by["V1-DEFAULT"]}
     if {"V2-HAAS", "V2-QWEN"} <= set(texts):
         texts["V2-ORACLE"] = {
             i: texts["V2-HAAS" if stratum(c) == "ja" else "V2-QWEN"][i] for i, c in clips.items()}
 
     out = {}
-    base = texts.get("V1-DEFAULT")
+    base = texts.get(BASE)
     for variant, t in texts.items():
         r: dict = {}
         for s in ("ja", "en", "mixed"):
@@ -72,7 +71,7 @@ def quality(run: Path, clips: dict) -> dict:
             pairs = [pair(c, t[c["id"]]) for c in sel]
             r[s] = {"n": len(sel), "error_pct": rate(pairs),
                     "edits": sum(e for e, _ in pairs), "ref_units": sum(n for _, n in pairs)}
-            if base and variant != "V1-DEFAULT":
+            if base and variant != BASE:
                 lo, hi = m.bootstrap_delta([pair(c, base[c["id"]]) for c in sel], pairs)
                 r[s]["delta_ci_pp"] = [100 * lo, 100 * hi]
         r["ja"]["flex_pct"] = rate([flex(c, t[c["id"]]) for c in clips.values() if stratum(c) == "ja"])
@@ -85,10 +84,6 @@ def quality(run: Path, clips: dict) -> dict:
         rows = rows_by.get(variant, [])
         r["failures"] = sum(bool(x["error"]) for x in rows) if rows else None
         r["empty_on_speech"] = sum(not t[c["id"]] for c in clips.values() if stratum(c) != "none")
-        if variant == "V1-DEFAULT":
-            spoken = [x for x in rows if stratum(clips[x["id"]]) != "none"]
-            r["llm_rate"] = {s: [sum(x["llm_ran"] for x in spoken if stratum(clips[x["id"]]) == s),
-                                 sum(stratum(clips[x["id"]]) == s for x in spoken)] for s in ("ja", "en", "mixed")}
         if variant == "V2-AUTO":
             r["routing"] = {s: dict(Counter(f"{x['route']}: {x['reason']}" for x in rows
                                             if stratum(clips[x["id"]]) == s)) for s in STRATA}
@@ -114,12 +109,10 @@ def latency(run: Path, clips: dict, phase: str) -> dict:
             sel = [x for x in ok if s in ("all", stratum(clips[x["id"]]))]
             r[s] = dist([x["text_ready_ms"] for x in sel])
             r[s]["asr_p50"] = m.percentile([x["asr_ms"] for x in sel], 50)
-        if any("cleanup_ms" in x for x in ok):
-            r["llm_calls"] = dist([x["cleanup_ms"] for x in ok if x["llm_ran"]])
         lid = [x["lid_ms"] for x in ok if x.get("lid_ms")]
         r["lid"], r["gate"] = dist(lid), dist([x["gate_ms"] for x in ok if x.get("gate_ms")])
         load, end = rows[0], rows[-1]
-        r["load_ms"] = load.get("load_ms") or load["asr_ms"] + load["llm_ms"]
+        r["load_ms"] = load["load_ms"]
         r["memory"] = {"after_load": load["footprint_mib"], "end": end["footprint_mib"],
                        "peak": max(x["peak_footprint_mib"] for x in rows)}
         out[rows[0]["variant"]] = r
@@ -176,16 +169,15 @@ def main() -> None:
     (args.run / "summary.json").write_text(json.dumps(
         {"meta": meta, "quality": q, "latency": lat, "lazy": lazy, "live": lv, "one_pass": one}, indent=2, ensure_ascii=False))
 
-    order = [v for v in ("V1-DEFAULT", "V1-NO-LLM", "V2-AUTO", "V2-QWEN", "V2-QWEN-DETECT", "V2-HAAS", "V2-ORACLE", "V2-LIVE-AUTO",
+    order = [v for v in ("V2-AUTO", "V2-QWEN", "V2-QWEN-DETECT", "V2-HAAS", "V2-ORACLE", "V2-LIVE-AUTO",
                          "V2-LIVE-QWEN", "V2-LIVE-QWEN-REREAD", "V2-LIVE-ENGINE", "V2-LIVE-HAAS", "V2-LIVE-HAAS-STREAM") if v in q]
 
     def ci(v, s):
         c = dig(q, v, s, "delta_ci_pp")
-        return f"{c[0]:+.1f} to {c[1]:+.1f}" if c else "baseline"
+        return f"{c[0]:+.1f} to {c[1]:+.1f}" if c else "baseline" if v == BASE else None
 
     parts = [f"# Run {meta['run_id']}", "",
-             f"v1 `{meta['v1_commit'][:10]}`, v2 `{meta['v2_commit'][:10]}`"
-             f"{' (DIRTY)' if meta['v1_dirty'] or meta['v2_dirty'] else ''}, "
+             f"`{meta['commit'][:10]}`{' (DIRTY)' if meta['dirty'] else ''}, "
              f"{meta['chip']}, {meta['ram_gib']:.0f} GB, macOS {meta['macos']}. Text-ready, not paste.", "",
              "## Accuracy", "",
              table(["Variant", "ja CER strict %", "ja CER flex %", "en WER %", "mixed MER %", "terms", "terms, any case", "non-speech output", "empty on speech", "failures"],
@@ -193,7 +185,7 @@ def main() -> None:
                      f"{q[v]['terms']['hit']}/{q[v]['terms']['total']}", f"{q[v]['terms']['hit_any_case']}/{q[v]['terms']['total']}",
                      f"{q[v]['non_speech']['unwanted']}/{q[v]['non_speech']['total']}", q[v]["empty_on_speech"],
                      "derived" if q[v]["failures"] is None else q[v]["failures"]] for v in order]), "",
-             "Change from V1-DEFAULT in percentage points, 95% paired bootstrap interval:", "",
+             f"Change from {BASE} in percentage points, 95% paired bootstrap interval:", "",
              table(["Variant", "ja CER strict", "en WER", "mixed MER"], [[v] + [ci(v, s) for s in ("ja", "en", "mixed")] for v in order]), "",
              "## Latency to text-ready, warm (ms)", "",
              table(["Variant", "n", "p50", "p90", "p95", "max", "ja p50", "en p50", "mixed p50", "failures"],

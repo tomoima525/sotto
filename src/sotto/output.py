@@ -1,4 +1,4 @@
-"""Deterministic output policy. There is no generative cleanup in v2.
+"""Deterministic output policy. There is no generative cleanup.
 
 Only invisible or structural characters change here. Words, punctuation,
 digits, case and interior spacing are left exactly as the recognizer wrote them.

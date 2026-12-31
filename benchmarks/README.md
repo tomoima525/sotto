@@ -1,18 +1,20 @@
 # Benchmarks
 
-Compares pinned v1 and v2 on the same audio. The harness measures release to
+Measures speed and accuracy on fixed audio. The harness measures release to
 **text-ready**. It does not measure paste.
 
 ## Run it
 
 ```sh
-git worktree add --detach .claude/worktrees/v1-baseline b2bbde271fff414256b1c1781f872af690548395
-(cd .claude/worktrees/v1-baseline && uv sync --frozen && uv run sotto download)
-uv run sotto-v2 download
+uv run sotto download --all
 uv run python benchmarks/make_eval.py                      # about 1.1 GB of FLEURS, needs ffmpeg
 uv run python benchmarks/run.py my-run                     # keep the Mac otherwise idle
 uv run --group eval python benchmarks/report.py benchmarks/results/my-run
 ```
+
+The comparison with Sotto 1.x is in [the evaluation](../docs/v2-evaluation.md). Its
+harness was removed with 1.x; check out `0f2e20e` to rerun it or to read its raw
+results with `report.py`.
 
 If uv cannot resolve MLX, set `MACOSX_DEPLOYMENT_TARGET=26.0`.
 
@@ -37,13 +39,12 @@ Recordings are git-ignored and stay on this Mac.
 
 ## Method
 
-- Each worker calls that version's real classes with shipped defaults. v1's
-  source is unmodified.
-- `V1-NO-LLM` accuracy uses V1-DEFAULT's text from before cleanup. `V2-ORACLE`
-  combines the Haas and Qwen outputs using the true language.
+- The worker calls the app's real classes with shipped defaults.
+- Variant names start with `V2-` to match the recorded results. `V2-QWEN` is the
+  baseline in reports. `V2-ORACLE` combines the Haas and Qwen outputs using the true language.
 - `V2-QWEN` names English to Qwen; `V2-QWEN-DETECT` lets it detect the language.
   `V2-LIVE-ENGINE` runs the app's own engine with its default models.
-- v2 timings include all LID work, though the app usually does part of it while
+- Timings include all LID work, though the app usually does part of it while
   you speak.
 - Memory is the macOS physical footprint of the process.
 - Errors count as empty output, so they add deletions rather than disappearing.

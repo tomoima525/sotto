@@ -207,7 +207,7 @@ class DictationApp(rumps.App):
     @staticmethod
     def _notify(text: str) -> None:
         try:
-            rumps.notification("Sotto v2", "", text)
+            rumps.notification("Sotto", "", text)
         except RuntimeError:  # no bundle identifier when run from a terminal
             log.warning(text)
 

@@ -76,7 +76,7 @@ def locate(name: str) -> Path:
     try:
         root = _snapshot(name, offline=True)
     except OSError as e:  # includes the hub's LocalEntryNotFoundError
-        raise ModelNotReady(f"{name}: not downloaded; run `sotto-v2 download`") from e
+        raise ModelNotReady(f"{name}: not downloaded; run `sotto download`") from e
     return _check(name, root)
 
 

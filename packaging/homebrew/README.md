@@ -5,16 +5,18 @@ Two delivery formats are possible:
 
 - **Formula** (this doc) — installs the `sotto` CLI/menu-bar app into a Python
   virtualenv. No code signing required. Install with
-  `brew install tomoima525/sotto/sotto`, then `sotto run`.
+  `brew install tomoima525/sotto/sotto`, then `sotto download` and
+  `sotto install-app`.
 - **Cask** (future) — a notarized, self-contained `Sotto.app`. Requires an Apple
   Developer ID for signing + notarization.
 
-From v2, formula users can also get a clickable app: see
-[Sotto.app from the formula](#sottoapp-from-the-formula-v2).
+The published formula is still 1.1.0. `sotto.rb` here is the skeleton for 2.0.0:
+its `sha256` is a placeholder until that tag exists, and every `resource` block
+must be regenerated, because the dependencies changed.
 
 Apple Silicon only — MLX has no Intel build (`depends_on arch: :arm64`).
 `sounddevice` bundles its own PortAudio, so there is no system audio dependency.
-The ~4 GB models are **not** bundled; they download on first run (`sotto download`).
+The 2.5 GB of models are **not** bundled; they download on first run (`sotto download`).
 
 > The notes below are not the textbook Homebrew-Python flow — they're what
 > actually works for this MLX/ML dependency tree, after the textbook flow
@@ -30,8 +32,8 @@ needs a matching tag.
    installed package metadata, so it follows automatically.
 2. Merge to `main`, then tag and release:
    ```sh
-   git tag 1.0.2 && git push origin 1.0.2
-   gh release create 1.0.2 --generate-notes
+   git tag 2.0.0 && git push origin 2.0.0
+   gh release create 2.0.0 --generate-notes
    ```
 3. Get the tarball sha256. The reliable trick: put 64 zeros in the formula's
    `sha256`, run `brew fetch`, and read the "checksum of downloaded file" it
@@ -49,23 +51,19 @@ from a plain pip dry-run report instead:
 ```sh
 python3.12 -m pip install --dry-run --ignore-installed \
   --report /tmp/pipreport.json \
-  "https://github.com/tomoima525/sotto/archive/refs/tags/1.0.2.tar.gz"
+  "https://github.com/tomoima525/sotto/archive/refs/tags/2.0.0.tar.gz"
 ```
 
 Then emit one `resource` block per entry in `/tmp/pipreport.json`
 (`download_info.url` + `archive_info.hashes.sha256`), with these rules:
 
-- **Exclude the torch subtree**: `torch`, `sympy`, `networkx`, `mpmath`.
-  `mlx-whisper` declares `torch` but only imports it in `torch_whisper.py` (the
-  unused PyTorch reference impl); the transcribe path never touches it.
-  Excluding it removes ~600 MB. (`scipy` and `numba`/`llvmlite` **are** used —
-  keep them.)
 - **Exclude `sotto` itself** (it's the main package, not a resource).
 - **Hyphenate resource names** to the PyPI-canonical form
   (`huggingface_hub` → `huggingface-hub`, `tomli_w` → `tomli-w`,
   `typing_extensions` → `typing-extensions`), or `brew audit` rejects them.
 
-Result: ~55 wheel resources (plus the `rumps` sdist).
+The result is wheels plus the `rumps` sdist. 1.x needed ~55; 2.0 no longer pulls in
+`torch`, so nothing has to be left out.
 
 ## Install method: pip-install cached downloads (not resource staging)
 
@@ -93,7 +91,7 @@ end
 ```
 
 `venv.pip_install` passes `--no-deps`, so the resource set must be the complete
-closure (it is — only the unused torch subtree is omitted).
+closure.
 
 ## Creating / updating the tap
 
@@ -111,29 +109,18 @@ Put the assembled formula at `Formula/sotto.rb` in the tap, then commit + push.
 brew install --build-from-source tomoima525/sotto/sotto
 sotto --help          # also part of the formula's `test do` block
 sotto --version       # asserts the formula version
-sotto download        # one-time model fetch (~4 GB)
-sotto run             # menu bar app
+sotto download        # one-time model fetch (2.5 GB)
+sotto install-app     # adds ~/Applications/Sotto.app
 brew audit --tap=tomoima525/sotto --formula sotto
 brew test tomoima525/sotto/sotto
 ```
 
-## Sotto.app from the formula (v2)
+## Sotto.app from the formula
 
-`sotto-v2 install-app` builds a small launcher in `~/Applications` that runs the
+`sotto install-app` builds a small launcher in `~/Applications` that runs the
 formula's Python. Homebrew can't do this during `brew install`, because its
-sandbox blocks writing to the home folder, so tell users with a caveat. Add this
-to the formula with the first v2 release (v1 has no such command):
-
-```ruby
-def caveats
-  <<~EOS
-    Download the models (2.5 GB), then add Sotto.app to ~/Applications:
-      sotto-v2 download
-      sotto-v2 install-app
-    Before uninstalling, quit Sotto and move ~/Applications/Sotto.app to the Trash.
-  EOS
-end
-```
+sandbox blocks writing to the home folder, so the formula has a caveat that tells
+users to run it.
 
 The launcher uses `/opt/homebrew/opt/...` paths, not versioned `Cellar` ones, so
 it keeps working, with its permissions, after `brew upgrade`. Users only need to
@@ -144,8 +131,8 @@ minor version, because the path to Python changes.
 
 A formula install runs `sotto` as a CLI, so macOS attributes TCC permissions to
 the **terminal** that launches it (Microphone, Input Monitoring, Accessibility) —
-same as development. `Sotto.app` has its own permissions instead, so steer v2
-users to `install-app`.
+same as development. `Sotto.app` has its own permissions instead, so steer users
+to `install-app`.
 
 ## Updating for new releases
 

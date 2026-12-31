@@ -1,4 +1,4 @@
-"""Shared value types passed between the v2 pipeline stages."""
+"""Shared value types passed between the pipeline stages."""
 
 from __future__ import annotations
 

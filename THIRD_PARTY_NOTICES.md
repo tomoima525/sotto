@@ -10,7 +10,7 @@
 Changes: Haas import paths were rewritten to `sotto._vendor.haas`. Nothing else
 was modified. Licence texts sit next to the code.
 
-## Models downloaded by `sotto-v2 download`
+## Models downloaded by `sotto download`
 
 Revisions and checksums are in `src/sotto/model_manifest.json`.
 

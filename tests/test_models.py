@@ -1,6 +1,6 @@
 """Opt-in checks with the real models: SOTTO_MODEL_TESTS=1 uv run pytest -m models
 
-Needs `sotto-v2 download` and `python benchmarks/make_smoke.py` first.
+Needs `sotto download` and `python benchmarks/make_smoke.py` first.
 """
 
 import os

@@ -1,5 +1,4 @@
-"""Helpers shared by the v1 and v2 workers. Standard library + numpy only, so
-the same file imports unchanged in both isolated environments."""
+"""Helpers shared by the benchmark scripts."""
 
 from __future__ import annotations
 

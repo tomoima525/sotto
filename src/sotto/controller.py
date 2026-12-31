@@ -1,4 +1,4 @@
-"""Dictation state machine for v2.
+"""Dictation state machine.
 
 Threads: hotkey/menu callbacks only flip state under a lock and enqueue work.
 One worker thread owns every model call, so MLX and ONNX work never overlaps.
