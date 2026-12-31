@@ -130,6 +130,22 @@ def cmd_hotkey_test(args, settings) -> None:
         listener.stop()
 
 
+def cmd_install_app(args, settings) -> None:
+    from . import bundle
+
+    try:
+        changed = bundle.install()
+    except (bundle.BundleError, OSError) as e:
+        sys.exit(f"Could not install the app: {e}")
+    if not changed:
+        print(f"{bundle.APP_PATH} is already up to date.")
+        return
+    print(f"Installed {bundle.APP_PATH}\n"
+          "Quit any running Sotto, then open it from Spotlight or Finder. In System Settings >\n"
+          "Privacy & Security, allow Sotto under Input Monitoring and Accessibility, then quit\n"
+          "and reopen it. macOS asks for the microphone when you first dictate.")
+
+
 def cmd_run(args, settings) -> None:
     if args.language:
         settings.language = args.language
@@ -160,6 +176,7 @@ def main() -> None:
     add("run", cmd_run, "run the menu bar app (default)", language=True)
     p = add("download", cmd_download, "download and verify the configured models")
     p.add_argument("--all", action="store_true", help="also models that are not in use")
+    add("install-app", cmd_install_app, "add Sotto.app to ~/Applications")
     add("status", cmd_status, "show model and permission readiness")
     add("devices", cmd_devices, "list microphones")
     add("record", cmd_record, "check the microphone level", audio=True)
