@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>Sotto 2.0 発表アニメーション</title>
+<meta name="claude:search" content="A 36-second motion graphic in Japanese announcing Sotto 2.0, a fully local dictation app for macOS. It plays a real-time speed race between versions 1 and 2, shows accuracy figures, the live-text window and Homebrew install commands. Viewers can play, pause and scrub. Sky-blue wallpaper, white and orange; a product launch video.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=JetBrains+Mono:wght@500&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--ink:#0c1a25;--or:#fe9d33;--sky:#4e97ca;--old:#a9bfce}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#0c1a25;color:#fff;font-family:Figtree,"Zen Kaku Gothic New","Hiragino Sans",sans-serif;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+#frame{position:relative;width:min(100vw,calc((100dvh - 60px)*16/9));aspect-ratio:16/9;margin:0 auto;overflow:hidden;cursor:pointer}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:var(--sky);font-feature-settings:"palt"}
+#stage *{position:absolute;white-space:nowrap}
+.fill{left:0;top:0;width:1920px;height:1080px}
+.ln{overflow:hidden;line-height:1.36;padding:0 .06em}
+.ln>span{position:relative!important;display:block;will-change:transform}
+.b{font-weight:900}.m{font-weight:700}.r{font-weight:500}
+.num{font-weight:800;font-feature-settings:"tnum";letter-spacing:-.03em;line-height:1}
+.dk{color:var(--ink)}
+#s0{background:linear-gradient(#267ab2,#3f8fc6 55%,#4e97ca)}
+#plane{background:#f3f8fb}
+#wall{left:0;top:0;width:1920px;height:3260px;background:linear-gradient(#4e97ca 0,#4e97ca 700px,#3583ba 1080px,#246fa4 1500px,#246fa4 2160px,#2a7eb6 3260px)}
+#paper{left:0;top:0;width:1920px;height:759px;-webkit-mask:linear-gradient(#000 80%,#0000);mask:linear-gradient(#000 80%,#0000)}
+#win{left:169.7px;top:122.8px;width:1547.6px;height:162.8px;filter:drop-shadow(0 14px 26px #0c1a2566)}
+#win img{left:0;top:0;width:100%;height:100%}
+.cv{background:#0c1a25;height:46px;right:30px}
+#term{left:130px;top:1440px;width:1660px;height:500px;border-radius:36px;background:var(--ink);box-shadow:0 30px 70px #0c1a2555}
+#term .cmd{font:500 54px/1.2 "JetBrains Mono",monospace;font-feature-settings:normal;white-space:pre}
+#term .nt{font-size:32px;color:#9fc4dd;font-weight:500}
+#pill{left:0;top:0;background:var(--or);overflow:hidden}
+#pill i{background:#fff;border-radius:99px;top:50%}
+.cell{width:86px;height:86px;border-radius:20px;background:#dbe6ed}
+nav{display:flex;align-items:center;gap:14px;height:60px;padding:0 16px;width:min(100vw,calc((100dvh - 60px)*16/9));margin:0 auto}
+button{font:700 15px/1 Figtree,"Zen Kaku Gothic New",sans-serif;color:#fff;background:#24394a;border:0;border-radius:22px;height:44px;min-width:104px;cursor:pointer}
+input{flex:1;min-width:0;height:44px;accent-color:#fe9d33}
+:focus-visible{outline:3px solid #fe9d33;outline-offset:2px}
+body.cap{display:block;background:none}body.cap nav{display:none}body.cap #frame{width:1920px;height:1080px}
+</style></head><body>
+<div id="frame"><div id="stage" role="img" aria-label="Sotto 2.0の発表。キーを離してから文字になるまでの時間は2.65秒から0.77秒へ、約3倍速く。日英混在の誤り率は27.9%から24.9%へ。画面を作り直し、話しながら文字が見える。Homebrewでインストールできる。">
+  <div id="s0" class="fill"></div>
+  <div class="ln b" id="a1" style="left:124px;top:330px;font-size:250px"><span>そっと</span></div>
+  <div class="ln b" id="a2" style="left:118px;top:330px;font-size:250px;font-weight:800;letter-spacing:-.035em"><span>Sotto 2.0</span></div>
+  <div class="ln m" id="a3" style="left:130px;top:716px;font-size:64px"><span>Macの中だけで動く、完全ローカルの音声入力。</span></div>
+
+  <div id="plane" class="fill"></div>
+  <div class="ln b dk" id="b1" style="left:126px;top:92px;font-size:88px"><span>キーを離してから、文字になるまで。</span></div>
+  <div class="ln m dk" id="b2" style="left:128px;top:290px;font-size:44px"><span>これまで（1.x）</span></div>
+  <div id="v1" style="left:130px;top:366px;height:150px;border-radius:28px;background:var(--old)"></div>
+  <div class="num dk" id="n1" style="top:388px;font-size:112px"></div>
+  <div class="ln m dk" id="b3" style="left:128px;top:590px;font-size:44px"><span>Sotto 2.0</span></div>
+  <div class="num dk" id="n2" style="top:688px;font-size:112px"></div>
+  <div class="ln b dk" id="b4" style="left:1030px;top:622px;font-size:152px"><span>約3倍速い</span></div>
+  <div class="ln r dk" id="b5" style="left:128px;top:950px;font-size:32px"><span>録音40件での中央値（MacBook Air M2）。バーは実際の時間どおりに動いています。</span></div>
+
+  <div class="ln b dk" id="c1" style="left:126px;top:92px;font-size:88px"><span>日本語と英語が混ざる話も、より正確に。</span></div>
+  <div class="ln m dk" id="c2" style="left:128px;top:300px;font-size:44px"><span>日英混在の誤り率</span></div>
+  <div class="num dk" id="c3" style="left:120px;top:420px;font-size:270px"></div>
+  <div class="ln m dk" id="c4" style="left:128px;top:730px;font-size:44px"><span>これまでは 27.9%</span></div>
+  <div class="ln m dk" id="c5" style="left:988px;top:300px;font-size:44px"><span>正しく書けた英語の用語</span></div>
+  <div id="cells"></div>
+  <div class="ln m dk" id="c6" style="left:988px;top:806px;font-size:44px"><span>32語のうち、10語から17語に</span></div>
+  <div class="ln r dk" id="c7" style="left:128px;top:950px;font-size:32px"><span>話者1人の録音40件（誤り率は日英混在の20件）で測定。件数が少ないため、誤り率の差は目安です。</span></div>
+
+  <div id="wall">
+    <img id="paper" src="wallpaper.webp" alt="">
+    <div id="win"><img src="window.png" alt=""><div class="cv" id="k1" style="top:36px"></div><div class="cv" id="k2" style="top:83px"></div></div>
+    <div class="ln b" id="d1" style="left:124px;top:520px;font-size:132px"><span>画面を、ゼロから作り直し。</span></div>
+    <div class="ln m" id="d2" style="left:130px;top:760px;font-size:72px"><span>話しているそばから、文字が見えます。</span></div>
+
+    <div class="ln b" id="e1" style="left:124px;top:1200px;font-size:112px"><span>Homebrewで、すぐに使えます。</span></div>
+    <div id="term"></div>
+    <div class="ln m" id="e2" style="left:130px;top:1990px;font-size:38px"><span>Apple シリコン搭載のMac、macOS 15以降に対応</span></div>
+
+    <div class="ln b" id="f1" style="left:118px;top:2440px;font-size:220px;font-weight:800;letter-spacing:-.035em"><span>Sotto 2.0</span></div>
+    <div class="ln m" id="f2" style="left:130px;top:2770px;font-size:64px"><span>そっと話せば、文字になる。</span></div>
+    <div class="ln m" id="f3" style="left:130px;top:2890px;font-size:42px"><span>github.com/tomoima525/sotto</span></div>
+    <img id="icon" src="icon.png" alt="" style="left:1190px;top:2390px;width:620px;height:620px">
+  </div>
+  <div id="pill"></div>
+</div></div>
+<nav><button id="play">一時停止</button><input id="seek" type="range" min="0" max="36" step="0.01" value="0" aria-label="再生位置"></nav>
+<script>{
+const $=i=>document.getElementById(i), DUR=36;
+const cl=x=>Math.max(0,Math.min(1,x)), P=(t,a,b)=>cl((t-a)/(b-a));
+const out=x=>1-(1-x)**4, io=x=>x<.5?8*x**4:1-(-2*x+2)**4/2, mix=(a,b,p)=>a+(b-a)*p;
+// text lines: [id, in, out]; each rises through its own mask
+const L=[['a1',.5,2.0],['a2',2.05,99],['a3',2.7,99],
+ ['b1',5.2,11.6],['b2',5.5,11.6],['b3',5.6,11.6],['b4',9.0,11.6],['b5',6.0,11.6],
+ ['c1',12.0,99],['c2',12.4,99],['c4',13.7,99],['c5',12.5,99],['c6',14.7,99],['c7',12.9,99],
+ ['d1',19.2,99],['d2',20.0,99],['e1',25.7,99],['e2',30.1,99],['f1',32.7,99],['f2',33.2,99],['f3',33.6,99]];
+// the orange shape: [start,end, x,y,w,h,r]
+const M=[[-1,0,1240,372,550,300,150],[4.5,5.4,130,666,40,150,20],[11.7,12.5,988,390,86,86,20],[18.0,19.0,1495.2,12.4,110.3,66.2,33],
+ [25.2,26.2,190,516,28,62,4],[31.7,32.5,1190+707*620/1024,230+282*620/1024,42*620/1024,460*620/1024,8]];
+const PX=1300/2.645, R0=6.4;
+// 16 waveform bars
+const pill=$('pill'); for(let i=0;i<9;i++){const b=document.createElement('i');b.style.cssText=`left:${15+i*8.75-2}%;width:3.6%`;pill.append(b)}
+const cells=$('cells'); for(let i=0;i<32;i++){const c=document.createElement('div');c.className='cell';c.style.left=988+(i%8)*102+'px';c.style.top=390+(i>>3)*98+'px';cells.append(c)}
+const CMD=[['brew install tomoima525/sotto/sotto','Sottoをインストール',26.5,27.7],['sotto download','音声認識モデルを取得（2.5 GB、初回だけ）',28.2,28.7],['sotto install-app','アプリとして追加',29.2,29.8]];
+$('term').innerHTML=CMD.map((c,i)=>`<div class="cmd" style="left:60px;top:${50+i*144}px"></div><div class="nt" style="left:60px;top:${122+i*144}px">${c[1]}</div>`).join('');
+const cmd=[...document.querySelectorAll('.cmd')], nt=[...document.querySelectorAll('.nt')];
+const S1=[218,273,455,503,609,713,887,998,1103,1215], S2=[312,476,692,801,960];
+let CW=32.4;
+
+function render(t){
+ for(const[id,a,b]of L){const p=out(P(t,a,a+.8)),q=P(t,b,b+.35)**3;$(id).firstElementChild.style.transform=`translateY(${(1-p)*105-q*105}%)`}
+ // backgrounds
+ $('plane').style.transform=`translateY(${(1-io(P(t,4.4,5.3)))*1080}px)`;
+ const dn=io(P(t,17.9,18.9)), wy=(dn-1)*1080-1080*io(P(t,25,26.1))-1080*io(P(t,31.6,32.5));
+ $('wall').style.transform=`translateY(${wy}px)`; $('wall').style.clipPath=t<18.9?'inset(0 0 2180px 0)':'none'; $('wall').style.visibility=t<17.9?'hidden':'visible';
+ // race, in real time
+ const run=cl((t-R0)/2.645)*2.645, r2=Math.min(run,.77), go=out(P(t,5.6,6.1)), ex=P(t,11.6,11.95)**3;
+ $('v1').style.width=Math.max(40*go,run*PX)+'px'; $('v1').style.opacity=t<5.6?0:1-ex;
+ const n1=$('n1'),n2=$('n2');
+ n1.textContent=(run>=2.645?'2.65':run.toFixed(2))+'秒'; n2.textContent=r2.toFixed(2)+'秒';
+ n1.style.left=130+Math.max(40,run*PX)+36+'px'; n2.style.left=130+Math.max(40,r2*PX)+36+'px';
+ n1.style.opacity=n2.style.opacity=P(t,5.9,6.2)*(1-ex);
+ // accuracy
+ const e=io(P(t,13.2,14.6)); $('c3').textContent=mix(27.9,24.9,e).toFixed(1)+'%'; $('c3').style.opacity=P(t,12.4,12.7);
+ [...cells.children].forEach((c,i)=>{const a=out(P(t,12.3+i*.018,12.8+i*.018)),old=P(t,12.9+i*.05,13.1+i*.05),nw=out(P(t,14+i*.055,14.25+i*.055));
+  c.style.transform=`scale(${a*(1+.14*Math.sin(Math.PI*nw)*(i<17))})`;
+  c.style.background=i<17&&nw>0?`color-mix(in srgb,#fe9d33 ${nw*100}%,${i<10?'#a9bfce':'#dbe6ed'})`:i<10?`color-mix(in srgb,#a9bfce ${old*100}%,#dbe6ed)`:'#dbe6ed';});
+ // live text window: words land in steps, as they do in the app
+ const w=out(P(t,19,19.5)); $('win').style.transform=`translateY(${(1-w)*-30}px) scale(${mix(.94,1,w)})`; $('win').style.opacity=w;
+ const st=(A,t0,g)=>{let x=160;A.forEach((v,i)=>x=mix(x,v,out(P(t,t0+i*g,t0+i*g+.14))));return(x-123)*1.3793};
+ $('k1').style.left=st(S1,19.6,.27)+'px'; $('k2').style.left=st(S2,22.3,.3)+'px';
+ // terminal
+ let cx=190,cy=516; CMD.forEach(([s,,a,b],i)=>{const n=Math.round(P(t,a,b)*s.length);cmd[i].textContent=s.slice(0,n);nt[i].style.opacity=P(t,b+.1,b+.4);
+  if(t>=a-.3){cx=190+n*CW;cy=1440-1080+50+i*144}});
+ if(t<26.2)cy=410;
+ // icon
+ $('icon').style.opacity=P(t,32.45,32.8);
+ // orange shape
+ let g=M[0].slice(2); for(const m of M.slice(1)){const p=io(P(t,m[0],m[1]));if(!p)continue;let to=m.slice(2);if(m[0]===25.2){to[0]=cx;to[1]=cy}g=g.map((v,i)=>mix(v,to[i],p))}
+ if(t>5.4&&t<11.7)g[2]=Math.max(40,r2*PX);
+ if(t>11.7&&t<12.5)g[2]=mix(.77*PX,86,io(P(t,11.7,12.5)));
+ const pop=out(P(t,.1,.8)), s=t<4?mix(.6,1,pop):1;
+ pill.style.cssText=`width:${g[2]}px;height:${g[3]}px;border-radius:${g[4]}px;transform:translate(${g[0]}px,${g[1]}px) scale(${s});opacity:${t<4?P(t,.1,.3):t>12.6&&t<18?0:t>18.95&&t<25.1?0:t>32.8?0:t>26.3&&t<31.5&&(t<26.5||t>29.9)?+(t*1.9%1<.55):1};background:${t>31.8?'#ff8c5c':'#fe9d33'}`;
+ if(t>25&&t<25.25)pill.style.opacity=1;
+ const vo=1-P(t,4.5,4.8), amp=mix(.35,1,.5+.5*Math.sin(t*2.3))*P(t,.3,.9);
+ [...pill.children].forEach((b,i)=>{const h=10+58*amp*Math.abs(Math.sin(t*5.1+i*1.7)*Math.cos(t*3.3-i*.9))*(1-Math.abs(i-4)/6.5);b.style.height=h+'%';b.style.marginTop=-(h/100*g[3]/2)+'px';b.style.opacity=vo});
+}
+const st=$('stage'),fr=$('frame'),fit=()=>st.style.transform=`scale(${fr.clientWidth/1920})`;
+const ro=new ResizeObserver(fit); ro.observe(fr); fit();
+let T=0,on=false,last=0; const btn=$('play'),sk=$('seek');
+const ui=()=>{sk.value=T;btn.textContent=on?'一時停止':T>=DUR?'もう一度':'再生'};
+const tick=n=>{if(!on)return;T+=Math.min(.1,(n-last)/1000);last=n;if(T>=DUR){T=DUR;on=false}render(T);ui();requestAnimationFrame(tick)};
+const toggle=()=>{on=!on;if(on){if(T>=DUR)T=0;last=performance.now();requestAnimationFrame(tick)}ui()};
+btn.onclick=toggle; fr.onclick=toggle; sk.oninput=()=>{T=+sk.value;on=false;render(T);ui()};
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target!==btn){e.preventDefault();toggle()}});
+window.seek=t=>{on=false;T=t;render(t)};
+render(0);
+const txt=st.textContent+'0123456789.%秒';
+const fonts=Promise.all(['900 88px "Zen Kaku Gothic New"','700 44px "Zen Kaku Gothic New"','500 32px "Zen Kaku Gothic New"','800 99px Figtree','700 44px Figtree','500 32px Figtree','500 54px "JetBrains Mono"'].map(f=>document.fonts.load(f,txt))).catch(()=>{});
+window.ready=Promise.race([fonts,new Promise(r=>setTimeout(r,4000))]).then(()=>{const c=cmd[0];c.textContent='0'.repeat(50);CW=c.offsetWidth/50;render(T)});
+if(location.hash==='#capture')document.body.classList.add('cap');
+else window.ready.then(()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches){T=4;render(4);ui()}else toggle()});
+}</script></body></html>
